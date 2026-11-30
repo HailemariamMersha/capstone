@@ -72,8 +72,37 @@ An integrated fake-clock phone test verifies that the second dispatch waits
 for `nextEligibleAt` inside its original window. Long schedule fixtures cover
 fourteen and twenty-four hours. These checks do not contact public M-Lab.
 
-At this checkpoint, APK packaging/deployment receipts are pending. A physical
-two-first-hour test requires installing this build and reviewing its new
-disclosure. Earlier paired runs used configuration 3 and cannot validate this
-new cadence. Real-flight detection, unplugged endurance and packet-level timing
-accuracy remain separate validation tasks.
+## Delivery verified — 1 December 2026
+
+The development-signed ARM64 APK was built from clean source
+`e12d30f04bf2f0fc67c61806cdb435947122b6f1`. Its SHA-256 is
+`0e862d11c7841c67bbb66cde2c8f59a30b3790f1e8e1379caee85dd711857dee`.
+APK v2 signature, actual bundled public settings, registry and configuration-4
+hash verified. The artifact is `build/pilot/1.4.2/SkyMeasure-pilot-arm64.apk`;
+the source/checksum manifest is optional sharing metadata.
+
+The isolated API release `early-20261130-v142-e12d30f` passed staging checks
+and replaced `hourly-20261130-v141-d24ccce`, which remains available for
+rollback. A repeatable read-only replay reconciled all 1,386 versions from the
+latest configuration-3 trip and verified all 21 ZIP payload hashes. The previous
+hourly consent remained accepted. Live health returned 200; unauthenticated
+research exports returned 401. The UDP process was unchanged. No database
+migration, original-data rewrite, unrelated service change or rollback-host
+change occurred.
+
+The tested source was pushed in separate commits and promoted through a normal
+fast-forward of the dashboard deployment branch. Vercel reported success; the
+usual dashboard URL serves the new policy and early-round guide.
+
+The authorized Samsung phone was idle before an in-place update. Installation
+succeeded without clearing app data; Android reports 1.4.2/code 18. Its process
+survived launch and no trip/upload service was running. The phone remained at
+the system lock screen, so participant UI review and physical two-first-hour
+collection were not performed. No consent was accepted and no live speed test
+was started by these checks. The participant must review the revised disclosure
+before the next trip.
+
+Earlier paired runs used configuration 3 and cannot validate this new cadence.
+Real-flight detection, unplugged endurance and packet-level timing accuracy
+remain separate validation tasks. Original private receipts and datasets stay
+in ignored local build paths.

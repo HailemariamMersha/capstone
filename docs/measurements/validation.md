@@ -321,6 +321,7 @@ The phone figures come from the saved exports of the two trips in the [21 Novemb
 
 | Check | Result |
 | --- | --- |
+| Configuration-4 initial-pair schedule, 1 December | 75 offline reference tests passed, including two first-hour pairs, subsequent hourly spacing, cooldown/history persistence and exclusive windows. No new live M-Lab run is claimed; use pilot 1.4.2 for matching phone configuration |
 | Prior configuration-3 harness, 30 November | 73 offline tests pass; ESM lint passes. Tests include two hourly M-Lab pairs in ninety minutes, exclusive windows, distinct TCP hosts/ports, target-separated medians, raw outputs, private checkpoints and sealed manifests. The local pinned NDT7 v0.10.1 executable was verified without running a speed test; VPN routing was correctly rejected by preflight |
 | Automated baseline tests, 25 November | 44 of 44 pass, including endpoint/exclusion rules, deadlines, paired scope, checkpoint recovery, private outputs, integrity checks and the comparison CLI |
 | Full paired validation checks, 28 November | 47 of 47 pass, including all app test types, one consented M-Lab pair, coordinated-start flags, serialized jobs, labelled shared-load pairs, endpoint safeguards and CSV/manifest output; ESM lint passes |
