@@ -12,6 +12,7 @@ export interface MeasurementConfig extends ProbeConfig {
   flightPolicy?: import('../trips/model').Trip['policy'];
   mlabPolicy?: {
     consentVersion: string;
+    bytePolicy?: 'time_only';
     reservationBytes: number | null;
     byteThresholdPerDirection: number | null;
     maximumPairsPerTrip: number;

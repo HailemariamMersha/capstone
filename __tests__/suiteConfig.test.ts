@@ -24,7 +24,8 @@ test('canonical hashes preserve array order, ignore object key order, and reject
   expect(rejected).toHaveBeenCalled();
   bad.cdn.timeoutMs = SUITE.cdn.timeoutMs;
   bad.mlab.profile = 'hourly';
-  expect(() => validateSuite(bad)).toThrow(/coordination/);
+  bad.consentVersion = 'consent-without-hour-profile';
+  expect(() => validateSuite(bad)).toThrow(/hourly consent/);
 });
 test('schedule uses the configured targets and alternates CDN/trace offsets', () => {
   const jobs = paperJobs(0, 0);
@@ -45,10 +46,10 @@ test('schedule uses the configured targets and alternates CDN/trace offsets', ()
     ).toBeLessThan(heavy[i + 1].scheduledAt);
 });
 test.each([1, 14, 24])(
-  '%i-hour plan reserves four spread opportunities per full day and counts whole bursts',
+  '%i-hour plan has hourly opportunities and counts whole bursts',
   hours => {
     const plans = Array.from({ length: hours * 4 }, (_, i) => planRound(0, i));
-    expect(plans.filter(p => p.window)).toHaveLength(Math.ceil(hours / 6));
+    expect(plans.filter(p => p.window)).toHaveLength(hours);
     const p = plans[0];
     expect(p.window?.admitted).toBeNull();
     admitRoundWindow(p, true, 'eligible');

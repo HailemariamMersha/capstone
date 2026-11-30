@@ -14,7 +14,6 @@ import {
   mlabAdmission,
   skipTripMlab,
   runTripMlab,
-  MLAB_RESERVATION,
   MLAB_CONSENT,
 } from '../reference/tripMlab';
 import { NativeModules, NativeEventEmitter, AppState } from 'react-native';
@@ -215,7 +214,7 @@ const config = (t = trip!): MeasurementConfig => ({
         paperRegistry: PAPER_REGISTRY,
       }
     : {}),
-  referenceByteThreshold: uncappedMlab(t.policy.version) ? null : 90 * 1048576,
+  referenceByteThreshold: null,
   maxDurationMs: TRIP_POLICY.maximumMs,
   maxPayloadBytes: uncappedMlab(t.policy.version)
     ? null
@@ -235,12 +234,9 @@ const config = (t = trip!): MeasurementConfig => ({
   mlabPolicy: t.mlab
     ? {
         consentVersion: t.mlab.consentVersion,
-        reservationBytes: uncappedMlab(t.policy.version)
-          ? null
-          : MLAB_RESERVATION,
-        byteThresholdPerDirection: uncappedMlab(t.policy.version)
-          ? null
-          : 90 * 1048576,
+        reservationBytes: null,
+        byteThresholdPerDirection: null,
+        bytePolicy: 'time_only',
         maximumPairsPerTrip: t.suiteConfig
           ? t.suiteConfig.mlab.profiles[
               t.suiteConfig.mlab.profile as 'spread4' | 'hourly'
@@ -477,6 +473,14 @@ export async function startTrip(
     abort = new AbortController();
     await persist(netId);
     await openSegment();
+    const initialLedger = await mlabAdmission(
+      SUITE.mlab.profile as 'hourly' | 'spread4',
+    );
+    if (initialLedger.ledger)
+      await record('mlab_frequency_snapshot', {
+        reason: 'trip_start',
+        ledger: initialLedger.ledger,
+      });
     const serviceGeneration = await executor.start(
       () => {
         withSegment(sessionId => store.touchSession(sessionId)).catch(() =>
@@ -1492,6 +1496,7 @@ async function loop(signal: AbortSignal) {
           await record('round_window_admission', {
             ...plan,
             window: { ...window },
+            frequencyLedger: 'ledger' in quota ? quota.ledger : null,
           });
           if (window.admitted) setExclusiveNetworkWindow(window.startAt);
           if (!window.admitted && trip!.mlab) {
@@ -1502,6 +1507,7 @@ async function loop(signal: AbortSignal) {
               plan.profile,
               window.reason ?? 'unavailable',
               snapshot,
+              'ledger' in quota ? quota.ledger : null,
             );
             count += 2;
           }
@@ -1556,6 +1562,7 @@ async function loop(signal: AbortSignal) {
                   () => probeInterruptionReason,
                   {
                     profile: plan.profile,
+                    groundTest: trip!.groundTest ?? false,
                     endAt: window.endAt - suite.mlab.window.cleanupGuardMs,
                   },
                 );
@@ -1676,7 +1683,12 @@ async function loop(signal: AbortSignal) {
         trip!.mlab.reserved = true;
         const uncapped = uncappedMlab(trip!.policy.version);
         const allowed =
-          uncapped || reserve(trip!, 'transfers', MLAB_RESERVATION);
+          uncapped ||
+          reserve(
+            trip!,
+            'transfers',
+            0 /* historical byte reservation removed */,
+          );
         trip!.mlab.status = allowed ? 'running' : 'allowance_unavailable';
         await persist();
         if (allowed) {

@@ -38,7 +38,8 @@ export const PAPER_TRIP_POLICY = {
 } as const;
 export const isPaperPolicy = (version: string) =>
   version === PAPER_POLICY_VERSION ||
-  version === 'flight-paper-core-2026-11-25';
+  version === 'flight-paper-core-2026-11-25' ||
+  version === 'flight-paper-core-2026-11-29';
 export const uncappedMlab = (version: string) =>
   isHourlyPilot(version) || isPaperPolicy(version);
 export const DETECTOR_POLICY = {

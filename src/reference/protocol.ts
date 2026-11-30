@@ -1,3 +1,4 @@
+import { parseLedger, type FrequencyLedger } from './ledger';
 import type { RawProbeOutput } from '../measurements/types';
 export type Direction = 'download' | 'upload';
 export interface ReferenceResult {
@@ -20,7 +21,8 @@ export interface ReferenceResult {
 export interface ReferenceMessage {
   version: 1;
   profile?: string;
-  chargedBytes?: number;
+  chargedBytes?: number; // historical budget policy only
+  frequencyLedger?: FrequencyLedger;
   ledgerUncertain?: boolean;
   runId: string;
   type: 'progress' | 'finished';
@@ -59,6 +61,7 @@ export function parseReferenceMessage(
   ) {
     throw new Error('Invalid reference message.');
   }
+  if (value.frequencyLedger != null) parseLedger(value.frequencyLedger);
   const directions = new Set();
   if (
     (value.profile != null && !['spread4', 'hourly'].includes(value.profile)) ||

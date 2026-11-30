@@ -5,7 +5,5 @@ data class CallbackRegistry(
     val measurementProgressCbk: (Measurement) -> Unit,
     val onFinishedCbk: (ClientResponse, Throwable?, NDTTest.TestType) -> Unit,
     val onOpen: () -> Unit,
-    val byteLimit: Long?,
-    val transport: (TransportObservation) -> Unit = {},
-    val pairBudget: TransferBudget? = null
+    val transport: (TransportObservation) -> Unit = {}
 )

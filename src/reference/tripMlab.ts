@@ -6,9 +6,9 @@ import type { MeasurementStore } from '../storage/types';
 import type { NetworkSnapshot } from '../network/types';
 import { parseReferenceMessage, type ReferenceMessage } from './protocol';
 import { referenceMeasurement } from './session';
+import { frequencyLedger, type FrequencyLedger } from './ledger';
 
 export const MLAB_CONSENT = SUITE.consentVersion;
-export const MLAB_RESERVATION = 200 * 1048576;
 export async function requireMlabConsent(owner: string) {
   const raw = await secureStorage.getItem(`profile.${owner}`);
   const profile = raw ? JSON.parse(raw) : null;
@@ -26,6 +26,7 @@ export async function skipTripMlab(
   profile: MlabProfile,
   reason: string,
   snapshot: NetworkSnapshot,
+  ledger?: FrequencyLedger | null,
 ) {
   for (const type of ['ndt7_download', 'ndt7_upload'] as const) {
     const attempt = await store.beginAttempt(
@@ -34,7 +35,13 @@ export async function skipTripMlab(
       new Date(scheduledAt).toISOString(),
     );
     await store.finishAttempt({
-      ...referenceMeasurement(attempt, undefined, 'quota'),
+      ...referenceMeasurement(attempt, undefined, 'quota', {
+        library: 'ndt7-client-android',
+        version: '0.2.2-skymeasure.5',
+        method: 'ndt7_android_library',
+        source: 'admission_policy',
+        byteThreshold: null,
+      }),
       errorType: 'skipped',
       durationMs: 0,
       scheduledAt: new Date(scheduledAt).toISOString(),
@@ -42,9 +49,9 @@ export async function skipTripMlab(
       networkSnapshot: snapshot,
       raw: {
         library: 'ndt7-client-android',
-        version: '0.2.2-skymeasure.4',
+        version: '0.2.2-skymeasure.5',
         source: 'admission_policy',
-        request: { profile, reason },
+        request: { profile, reason, frequencyLedger: ledger ?? null },
         callbacks: [],
         unavailable: [],
       },
@@ -63,7 +70,7 @@ export async function runTripMlab(
   scheduledAt?: number,
   uncapped = false,
   interruptionReason?: () => string | null,
-  policy?: { profile: MlabProfile; endAt: number },
+  policy?: { profile: MlabProfile; endAt: number; groundTest?: boolean },
 ) {
   if (consent !== MLAB_CONSENT)
     throw new Error('M-Lab publication consent required.');
@@ -81,6 +88,7 @@ export async function runTripMlab(
           handle: string,
           profile: string,
           endAt: number,
+          groundTest: boolean,
         ): Promise<string>;
         cancel(id: string): void;
       }
@@ -102,15 +110,12 @@ export async function runTripMlab(
     policyUrl: 'https://www.measurementlab.net/privacy/',
     publicIpAndResultsPublished: true,
     library: 'ndt7-client-android',
-    version: '0.2.2-skymeasure.4',
-    reservationBytes: uncapped ? null : MLAB_RESERVATION,
-    byteThresholdPerDirection: uncapped ? null : 90 * 1048576,
-    thresholdMayOvershoot: true,
+    version: '0.2.2-skymeasure.5',
+    byteThresholdPerDirection: null,
+    bytePolicy: 'time_only',
     automatic: true,
     foregroundService: true,
-    profile: policy?.profile ?? 'spread4',
-    rollingByteAllowance:
-      SUITE.mlab.profiles[policy?.profile ?? 'spread4'].byteBudgetPer24h,
+    profile: policy?.profile ?? SUITE.mlab.profile,
     quotaScope: 'installation_rolling_24h_both_directions',
   });
   let response: ReferenceMessage = {
@@ -133,6 +138,7 @@ export async function runTripMlab(
               wifiHandle,
               policy.profile,
               policy.endAt,
+              policy.groundTest ?? false,
             )
           : await native.run(id, consent, wifiHandle, uncapped),
         id,
@@ -149,9 +155,9 @@ export async function runTripMlab(
       reason: [
         'QUOTA',
         'QUOTA_COUNT',
-        'QUOTA_BYTES',
         'QUOTA_SPACING',
         'QUOTA_DIRECTIONS',
+        'CLOCK_ROLLBACK',
         'ROUTE',
         'CONSENT',
         'STORAGE',
@@ -179,13 +185,13 @@ export async function runTripMlab(
       response.reason ?? 'invalid_response',
       {
         library: 'ndt7-client-android',
-        version: '0.2.2-skymeasure.4',
+        version: '0.2.2-skymeasure.5',
         method: 'ndt7_android_library',
         source: 'android_library_callbacks',
-        byteThreshold: uncapped ? null : 90 * 1048576,
+        byteThreshold: null,
       },
     ),
-    requestedBytes: uncapped ? null : 90 * 1048576,
+    requestedBytes: null,
     ...(!response.results.find(
       r =>
         r.direction ===
@@ -231,28 +237,29 @@ export async function runTripMlab(
       Object.assign(result.reference, {
         runId: id,
         profile: response.profile ?? policy?.profile,
-        chargedBytes: response.chargedBytes ?? null,
+        frequencyLedger: response.frequencyLedger ?? null,
         ledgerUncertain: response.ledgerUncertain ?? null,
       });
     await store.finishAttempt(result);
   }
+  if (response.frequencyLedger)
+    await store.addEvent(sessionId, 'mlab_frequency_snapshot', {
+      reason: 'finished',
+      ledger: response.frequencyLedger,
+    });
   return results;
 }
 
-export async function mlabAdmission(
-  profile: MlabProfile,
-): Promise<{ allowed: boolean; reason: string; remainingBytes?: number }> {
-  const adapter = NativeModules.CapstoneNdt7;
-  if (!adapter?.admission)
-    return { allowed: false, reason: 'native_policy_unavailable' };
+export async function mlabAdmission(profile: MlabProfile): Promise<{
+  allowed: boolean;
+  reason: string;
+  ledger?: FrequencyLedger | null;
+}> {
   try {
-    const result = JSON.parse(await adapter.admission(profile));
-    return {
-      allowed: result.allowed === true,
-      reason:
-        typeof result.reason === 'string' ? result.reason : 'invalid_response',
-      remainingBytes: result.remainingBytes,
-    };
+    const ledger = await frequencyLedger(profile);
+    return ledger
+      ? { allowed: ledger.allowed, reason: ledger.reason, ledger }
+      : { allowed: false, reason: 'native_policy_unavailable' };
   } catch {
     return { allowed: false, reason: 'STORAGE_OR_POLICY' };
   }

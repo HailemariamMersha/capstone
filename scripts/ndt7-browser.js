@@ -172,15 +172,6 @@
             return;
           }
           send('progress', snapshot());
-          if (
-            Math.max(result.clientBytes || 0, result.serverBytes || 0) >=
-            config.byteThreshold
-          ) {
-            // A best-effort threshold, not a hard byte cap: native buffers and the
-            // upstream 250ms reporting interval can overshoot it.
-            result.reason = 'data_threshold';
-            finish('data_threshold');
-          }
         } else if (message.MsgType === 'error') {
           end('network');
         } else if (message.MsgType === 'complete') {

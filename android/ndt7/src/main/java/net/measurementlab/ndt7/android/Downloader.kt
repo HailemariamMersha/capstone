@@ -1,4 +1,4 @@
-// Derived from upstream Downloader.kt; lifecycle/budget fixes documented in PATCHES.md.
+// Derived from upstream Downloader.kt; lifecycle, timing and accounting fixes documented in PATCHES.md.
 package net.measurementlab.ndt7.android
 import com.google.gson.Gson
 import net.measurementlab.ndt7.android.models.*
@@ -31,12 +31,10 @@ class Downloader(private val cbRegistry: CallbackRegistry, executor: ExecutorSer
     @Synchronized override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
         if (done.get()) return
         numBytes += bytes.size
-        val withinPair = cbRegistry.pairBudget?.receive(bytes.size.toLong()) ?: true
         val now = currentTimeInMicroseconds()
         if (now - previous >= 250000) {
             cbRegistry.speedtestProgressCbk(generateResponse(startTime, numBytes, NDTTest.TestType.DOWNLOAD)); previous = now
         }
-        if (!withinPair || (cbRegistry.byteLimit != null && numBytes >= cbRegistry.byteLimit)) finish("data_threshold")
     }
     override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
         cbRegistry.transport(TransportObservation("peer_closing", "download", webSocket.queueSize(), closeCode=code))

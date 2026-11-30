@@ -323,7 +323,7 @@ test('quota refusal records a skipped pair and does not suppress ordinary light 
   const mlab = require('../src/reference/tripMlab');
   mlab.mlabAdmission.mockResolvedValue({
     allowed: false,
-    reason: 'QUOTA_BYTES',
+    reason: 'QUOTA_COUNT',
   });
   await startTrip('owner', {});
   await jest.advanceTimersByTimeAsync(16 * 60000);
@@ -332,9 +332,10 @@ test('quota refusal records a skipped pair and does not suppress ordinary light 
     expect.anything(),
     expect.any(String),
     expect.any(Number),
-    'spread4',
-    'QUOTA_BYTES',
+    'hourly',
+    'QUOTA_COUNT',
     expect.anything(),
+    null,
   );
   expect(mockEvents.some((e: any) => e[1] === 'round_window_started')).toBe(
     false,
@@ -343,4 +344,21 @@ test('quota refusal records a skipped pair and does not suppress ordinary light 
     (e: any) => e[1] === 'round_window_admission',
   );
   expect(admission[2].window).toMatchObject({ admitted: false, excluded: {} });
+});
+
+test('hourly default admits two isolated windows during a ninety-minute trip', async () => {
+  const mlab = require('../src/reference/tripMlab');
+  globalThis.fetch = jest.fn(async () => ({
+    ok: true,
+    headers: { get: () => '1' },
+    text: async () => JSON.stringify({ asn: 14593 }),
+  })) as any;
+  await startTrip('owner', {});
+  await jest.advanceTimersByTimeAsync(90 * 60000);
+  expect(mlab.runTripMlab).toHaveBeenCalledTimes(2);
+  const invocations = mockEvents.filter(
+    (e: any) => e[1] === 'round_window_started',
+  ) as any[];
+  expect(invocations).toHaveLength(2);
+  expect(invocations[1][2].startAt - invocations[0][2].startAt).toBe(3600000);
 });

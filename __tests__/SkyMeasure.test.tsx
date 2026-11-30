@@ -26,8 +26,8 @@ const mockSession = {
 const mockProfile = {
   participantId: 'p',
   role: 'participant',
-  consentVersion: 'skymeasure-paper-core-2026-11-29',
-  requiredConsentVersion: 'skymeasure-paper-core-2026-11-29',
+  consentVersion: 'skymeasure-paper-core-2026-11-30-hourly',
+  requiredConsentVersion: 'skymeasure-paper-core-2026-11-30-hourly',
   mobileUploads: false,
 };
 jest.mock('../src/auth/client', () => ({
@@ -327,12 +327,12 @@ test('full study details are accessible while the publication disclosure stays v
   });
   (secureStorage.getItem as jest.Mock).mockResolvedValue(null);
   await render();
-  expect(contains('2.5 GB')).toBe(false);
+  expect(contains('sixteen pair slots')).toBe(false);
   expect(contains('M-Lab collects and publicly publishes')).toBe(true);
   await press('Read full study details');
-  expect(contains('2.5 GB')).toBe(true);
+  expect(contains('sixteen pair slots')).toBe(true);
   await press('Hide study details');
-  expect(contains('2.5 GB')).toBe(false);
+  expect(contains('sixteen pair slots')).toBe(false);
 });
 
 test('missing profile offers retry without creating an identity or opening Google', async () => {

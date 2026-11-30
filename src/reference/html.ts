@@ -2,15 +2,14 @@ import assets from './ndt7Assets.json';
 // Escape '<' in embedded data so no source text can terminate the script tag.
 const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
 export const NDT7_VERSION = assets.version;
-export const REFERENCE_BYTE_THRESHOLD = 50 * 1024 * 1024;
+export const REFERENCE_BYTE_THRESHOLD = null;
 export function referenceHtml(
   runId: string,
-  byteThreshold = REFERENCE_BYTE_THRESHOLD,
+  _historicalThreshold: number | null = null,
 ): string {
   const config = {
     runId,
     accepted: true,
-    byteThreshold,
     workers: { download: assets.download, upload: assets.upload },
   };
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">

@@ -133,17 +133,19 @@ test('abnormal closure is a failure even with valid counters', async () => {
   await flush();
   expect(messages.at(-1).results[0].reason).toBe('invalid_response');
 });
-test('threshold cancels traffic and prevents starting the second direction', async () => {
+test('large byte counters never stop a direction or prevent the second direction', async () => {
   await start();
   emit({ MsgType: 'start' });
-  sample('download', 5500);
+  sample('download', 6000000000);
   await flush();
-  expect(messages.at(-1)).toMatchObject({
-    reason: 'data_threshold',
-    results: [{ clientBytes: 5500, reason: 'data_threshold' }],
-  });
-  expect(workers).toHaveLength(1);
-  expect(workers[0].terminate).toHaveBeenCalledTimes(1);
+  expect(messages.at(-1).type).toBe('progress');
+  emit({ MsgType: 'transport_close', clean: true, code: 1000 });
+  emit({ MsgType: 'complete' });
+  await flush();
+  expect(workers).toHaveLength(2);
+  await complete('upload');
+  expect(messages.at(-1).reason).toBe('complete');
+  expect(messages.at(-1).results[0].clientBytes).toBe(6000000000);
 });
 test('cancels during discovery and ignores a late discovery response', async () => {
   let resolve;

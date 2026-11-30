@@ -1,4 +1,4 @@
-// Derived from upstream Uploader.kt; lifecycle/budget fixes documented in PATCHES.md.
+// Derived from upstream Uploader.kt; lifecycle, timing and accounting fixes documented in PATCHES.md.
 package net.measurementlab.ndt7.android
 import com.google.gson.Gson
 import net.measurementlab.ndt7.android.models.*
@@ -58,9 +58,7 @@ class Uploader(private val cbRegistry: CallbackRegistry, private val executor: E
                 synchronized(this) {
                     if (done.get()) return
                     bytes = PayloadTransformer.performDynamicTuning(bytes, ws.queueSize(), totalBytesSent)
-                    if (cbRegistry.byteLimit != null && totalBytesSent + bytes.size > cbRegistry.byteLimit) { finish("data_threshold"); return }
                     if (ws.queueSize() + bytes.size < 16 * 1024 * 1024) {
-                        if (cbRegistry.pairBudget?.reserveSend(bytes.size.toLong()) == false) { finish("data_threshold"); return }
                         if (!ws.send(bytes)) { finish("network"); return }
                         totalBytesSent += bytes.size
                     }

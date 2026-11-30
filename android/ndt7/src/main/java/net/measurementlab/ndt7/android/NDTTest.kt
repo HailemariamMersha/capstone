@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Blocking orchestrator: callers own the worker thread and cancel before releasing routing. */
-abstract class NDTTest(private val httpClient: OkHttpClient, private val byteLimit: Long?, private val pairBudget: TransferBudget? = null) : DataPublisher {
+abstract class NDTTest(private val httpClient: OkHttpClient) : DataPublisher {
     @Volatile private var stopped = false
     @Volatile private var call: Call? = null
     @Volatile private var cancelDirection: ((String) -> Unit)? = null
@@ -26,7 +26,7 @@ abstract class NDTTest(private val httpClient: OkHttpClient, private val byteLim
     }
     fun startTest(testType: TestType) {
         if (stopped) return
-        val request = Request.Builder().url("https://locate.measurementlab.net/v2/nearest/ndt/ndt7?client_name=skymeasure-android&client_version=0.2.2-skymeasure.4").build()
+        val request = Request.Builder().url("https://locate.measurementlab.net/v2/nearest/ndt/ndt7?client_name=skymeasure-android&client_version=0.2.2-skymeasure.5").build()
         val urls = try {
             val discovery = httpClient.newCall(request)
             call = discovery
@@ -48,7 +48,6 @@ abstract class NDTTest(private val httpClient: OkHttpClient, private val byteLim
         val directions = if (testType == TestType.DOWNLOAD_AND_UPLOAD) listOf(TestType.DOWNLOAD, TestType.UPLOAD) else listOf(testType)
         for (direction in directions) {
             if (stopped) break
-            if (pairBudget?.exhausted == true) { onFinished(null, IllegalStateException("data_threshold"), direction); continue }
             val url = if (direction == TestType.DOWNLOAD) urls.ndt7DownloadWSS else urls.ndt7UploadWSS
             val uri = java.net.URI(url)
             if (uri.scheme != "wss" || !uri.host.orEmpty().endsWith(".measurement-lab.org") || uri.userInfo != null || uri.port !in listOf(-1, 443) || uri.path != "/ndt/v7/${direction.value}") {
@@ -68,7 +67,7 @@ abstract class NDTTest(private val httpClient: OkHttpClient, private val byteLim
                         try { onFinished(result, error, type) } finally { done.countDown() }
                     }
                 },
-                { opened = true }, byteLimit, { onTransport(direction, it) }, pairBudget
+                { opened = true }, { onTransport(direction, it) }
             )
             try {
                 if (direction == TestType.DOWNLOAD) {

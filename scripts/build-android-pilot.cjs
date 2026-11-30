@@ -114,11 +114,18 @@ try {
     );
   if (
     !extracted.stdout.includes(Buffer.from('paper-core-v2')) ||
-    !extracted.stdout.includes(Buffer.from('flight-paper-core-2026-11-29'))
+    !extracted.stdout.includes(Buffer.from(sourceRegistry.suite.policyVersion))
   )
     throw new Error(
       'Paper policy or suite version missing from packaged JavaScript',
     );
+  if (
+    'initialEstimateBytes' in sourceRegistry.suite.mlab ||
+    Object.values(sourceRegistry.suite.mlab.profiles).some(
+      p => 'byteBudgetPer24h' in p,
+    )
+  )
+    throw new Error('M-Lab byte allowances must not be packaged');
   const gradle = fs.readFileSync(
     path.join(root, 'android/app/build.gradle'),
     'utf8',

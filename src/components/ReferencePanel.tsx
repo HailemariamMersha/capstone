@@ -242,6 +242,7 @@ export default function ReferencePanel({
                 run.id,
               );
               latest.current = next.results;
+              run.observe(next.results).catch(() => {});
               setMessage(
                 next.results
                   .map(

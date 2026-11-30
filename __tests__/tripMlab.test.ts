@@ -53,7 +53,9 @@ test('previous consent and missing consent cannot arm automatic publication', as
   (secureStorage.getItem as jest.Mock).mockResolvedValue(null);
   await expect(requireMlabConsent('a')).rejects.toThrow('updated');
   (secureStorage.getItem as jest.Mock).mockResolvedValue(
-    JSON.stringify({ consentVersion: 'skymeasure-paper-core-2026-11-29' }),
+    JSON.stringify({
+      consentVersion: 'skymeasure-paper-core-2026-11-30-hourly',
+    }),
   );
   await requireMlabConsent('a');
   expect(secureStorage.getItem).toHaveBeenLastCalledWith('profile.a');
@@ -222,7 +224,8 @@ test('uncapped pilot preserves large counters and null byte thresholds', async (
     reference: { byteThreshold: null, clientBytes: 1500000000 },
   });
   expect(rows[1].value).toBe(4400);
-  expect(store.addEvent.mock.calls[0][2].reservationBytes).toBeNull();
+  expect(store.addEvent.mock.calls[0][2].bytePolicy).toBe('time_only');
+  expect(store.addEvent.mock.calls[0][2].reservationBytes).toBeUndefined();
 });
 
 test('native direction timestamps and UUID are promoted while a partial client rate retains its source and denominator', async () => {

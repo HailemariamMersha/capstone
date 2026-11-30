@@ -58,8 +58,6 @@ export function validateSuite(value: unknown): SuiteConfig {
     s.cdn.content.version.length > 100
   )
     throw new Error('Invalid content version');
-  if (typeof s.mlab?.hourlyApproved !== 'boolean')
-    throw new Error('Invalid hourly approval flag');
   integer('round.intervalMs', s.round?.intervalMs, 300000, 3600000);
   integer('round.maxLatenessMs', s.round.maxLatenessMs, 0, 90000);
   integer('storage.chunkMs', s.storage?.chunkMs, 300000, 3600000);
@@ -157,13 +155,8 @@ export function validateSuite(value: unknown): SuiteConfig {
   }
   if (!['spread4', 'hourly'].includes(s.mlab.profile))
     throw new Error('Invalid M-Lab profile');
-  if (
-    s.mlab.profile === 'hourly' &&
-    (s.mlab.hourlyApproved !== true || !s.consentVersion.includes('hourly'))
-  )
-    throw new Error(
-      'Hourly M-Lab requires documented coordination and revised consent',
-    );
+  if (s.mlab.profile === 'hourly' && !s.consentVersion.includes('hourly'))
+    throw new Error('Hourly M-Lab requires an hourly consent version');
   for (const [name, p] of Object.entries(s.mlab.profiles)) {
     integer('everyRounds', p.everyRounds, 1, 96);
     integer('maxRunsPer24h', p.maxRunsPer24h, 1, name === 'spread4' ? 4 : 16);
@@ -173,7 +166,6 @@ export function validateSuite(value: unknown): SuiteConfig {
       name === 'spread4' ? 21300000 : 3300000,
       86400000,
     );
-    integer('byteBudgetPer24h', p.byteBudgetPer24h, 1, 2500000000);
   }
   const w = s.mlab.window;
   integer('window.startOffsetMs', w.startOffsetMs, 0, s.round.intervalMs);
@@ -191,7 +183,7 @@ export function validateSuite(value: unknown): SuiteConfig {
     w.endOffsetMs - w.startOffsetMs
   )
     throw new Error('M-Lab watchdog, cleanup and jitter do not fit window');
-  integer('initialEstimateBytes', s.mlab.initialEstimateBytes, 1, 2500000000);
+  integer('orphanAfterMs', s.mlab.orphanAfterMs, 120000, 600000);
   integer('maxDirectionStartsPer24h', s.mlab.maxDirectionStartsPer24h, 2, 36);
   integer('heavySpacingMs', s.collector.heavySpacingMs, 30000, 300000);
   integer('minimumIdleMs', s.upload.minimumIdleMs, 10000, 60000);

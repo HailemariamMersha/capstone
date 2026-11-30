@@ -7,6 +7,7 @@ jest.mock('../src/trips/policy', () => ({
 }));
 jest.mock('../src/reference/tripMlab', () => ({
   requireMlabConsent: jest.fn(async () => {}),
+  mlabAdmission: jest.fn(async()=>({allowed:true,reason:'eligible'})),
   runTripMlab: jest.fn(async () => [
     { type: 'ndt7_download', success: true },
     { type: 'ndt7_upload', success: true },
@@ -185,7 +186,7 @@ test('shadow collection is labelled and segment rotation does not reset probe de
   expect(mockEvents.some((row: any) => row[1] === 'upload_pause')).toBe(true);
 });
 
-test('M-Lab runs once across segment rotations and reserves 200 MiB without resetting controlled transfers', async () => {
+test('historical trip lifecycle retains controlled transfers while M-Lab has no byte reservation', async () => {
   const { runTripMlab } = require('../src/reference/tripMlab');
   await startTrip('researcher', {}, true);
   await jest.advanceTimersByTimeAsync(1800001);
@@ -196,7 +197,7 @@ test('M-Lab runs once across segment rotations and reserves 200 MiB without rese
     reserved: true,
     status: 'complete',
   });
-  expect(currentTrip()!.used.transfers).toBe(200 * 1048576 + 6000000);
+  expect(currentTrip()!.used.transfers).toBe(6000000);
   expect(currentTrip()!.transferPairs).toBe(1);
   expect(mockSessions[0].config.maxPayloadBytes).toBe(300 * 1048576);
 });

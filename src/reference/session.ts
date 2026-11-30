@@ -1,4 +1,5 @@
 import { NativeModules } from 'react-native';
+import { SUITE } from '../config/suiteConfig';
 import type { Measurement, ProbeErrorType } from '../measurements/types';
 import { DEFAULT_SESSION_CONFIG } from '../sessions/config';
 import { acquireActivity } from '../services/activityGate';
@@ -22,8 +23,8 @@ export async function createReferenceSession(
   const quotaId = `browser:${Date.now()}:${Math.random()
     .toString(16)
     .slice(2)}`;
-  let threshold = REFERENCE_BYTE_THRESHOLD,
-    quotaReserved = false;
+  const threshold = null;
+  let quotaReserved = false;
   let id: string | undefined;
   const attempts: Measurement[] = [];
   try {
@@ -32,8 +33,6 @@ export async function createReferenceSession(
       if (!decision.allowed)
         throw new Error(`M-Lab opportunity unavailable: ${decision.reason}`);
       quotaReserved = true;
-      threshold = Math.min(threshold, Math.floor(decision.remainingBytes / 2));
-      if (threshold < 1) throw new Error('M-Lab byte allowance exhausted');
     }
     id = await store.createSession(
       {
@@ -41,7 +40,7 @@ export async function createReferenceSession(
         mode: 'ndt7_reference',
         serverUrl: 'https://locate.measurementlab.net',
         referenceByteThreshold: threshold,
-        maxPayloadBytes: 2 * threshold,
+
         maxDurationMs: 45000,
         ...(participant
           ? { collectorVersion: participant.collectorVersion }
@@ -50,13 +49,20 @@ export async function createReferenceSession(
       undefined,
       participant?.ownerId,
     );
+    if (quotaReserved) {
+      const raw = await quotaAdapter.admission(SUITE.mlab.profile);
+      await store.addEvent(id, 'mlab_frequency_snapshot', {
+        reason: 'started',
+        ledger: JSON.parse(raw),
+      });
+    }
     await store.addEvent(id, 'reference_consent', {
       policyUrl: 'https://www.measurementlab.net/privacy/',
       library: '@m-lab/ndt7',
       version: NDT7_VERSION,
       publicIpAndResultsPublished: true,
       byteThresholdPerDirection: threshold,
-      thresholdMayOvershoot: true,
+      bytePolicy: 'time_only',
       foregroundOnly: true,
     });
     for (const type of ['ndt7_download', 'ndt7_upload'] as const) {
@@ -66,7 +72,9 @@ export async function createReferenceSession(
     }
   } catch (error) {
     if (quotaReserved)
-      await quotaAdapter.settleExternal(quotaId, 0, true).catch(() => {});
+      await quotaAdapter
+        .finishExternal(quotaId, false, 'cancelled')
+        .catch(() => {});
     try {
       if (id) {
         await store.endSession(id, 'interrupted', 'Reference setup failed.');
@@ -78,9 +86,43 @@ export async function createReferenceSession(
   }
   const sessionId = id;
   let finishing: Promise<void> | undefined;
+  let historyFinished = false,
+    lastObservation = 0;
+  async function closeHistory(results: ReferenceResult[], reason: string) {
+    if (!quotaReserved || historyFinished) return null;
+    await quotaAdapter
+      .observeExternal(
+        quotaId,
+        results.find(r => r.direction === 'download')?.clientBytes ?? -1,
+        results.find(r => r.direction === 'upload')?.clientBytes ?? -1,
+      )
+      .catch(() => {});
+    const raw = await quotaAdapter
+      .finishExternal(
+        quotaId,
+        reason === 'complete' &&
+          results.length === 2 &&
+          results.every(r => r.cleanClose && r.reason === 'complete'),
+        reason,
+      )
+      .catch(() => null);
+    historyFinished = raw != null;
+    return raw ? JSON.parse(raw) : null;
+  }
   return {
     id: sessionId,
     byteThreshold: threshold,
+    async observe(results: ReferenceResult[]) {
+      if (!quotaReserved || Date.now() - lastObservation < 1000) return;
+      lastObservation = Date.now();
+      await quotaAdapter
+        .observeExternal(
+          quotaId,
+          results.find(r => r.direction === 'download')?.clientBytes ?? -1,
+          results.find(r => r.direction === 'upload')?.clientBytes ?? -1,
+        )
+        .catch(() => {});
+    },
     finish(results: ReferenceResult[], stopReason: string): Promise<void> {
       if (finishing) {
         return finishing;
@@ -100,6 +142,12 @@ export async function createReferenceSession(
               ),
             );
           }
+          const ledger = await closeHistory(results, stopReason);
+          if (ledger)
+            await store.addEvent(sessionId, 'mlab_frequency_snapshot', {
+              reason: 'finished',
+              ledger,
+            });
           await store.endSession(
             sessionId,
             'completed',
@@ -113,24 +161,7 @@ export async function createReferenceSession(
           );
           throw error;
         } finally {
-          if (quotaReserved) {
-            const known =
-              stopReason === 'complete' &&
-              results.length === 2 &&
-              results.every(
-                r =>
-                  r.clientBytes != null &&
-                  r.reason === 'complete' &&
-                  r.cleanClose,
-              );
-            await quotaAdapter
-              .settleExternal(
-                quotaId,
-                known ? results.reduce((n, r) => n + r.clientBytes!, 0) : -1,
-                stopReason !== 'complete',
-              )
-              .catch(() => {});
-          }
+          await closeHistory(results, stopReason);
           release();
         }
       })();

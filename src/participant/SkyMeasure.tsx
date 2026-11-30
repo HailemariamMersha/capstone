@@ -76,6 +76,8 @@ import { validateSessionConfig } from '../sessions/config';
 import { participantDefaults } from './defaults';
 import { theme } from './theme';
 import ReferencePanel from '../components/ReferencePanel';
+import MlabDiagnostics from '../components/MlabDiagnostics';
+import { targetDescription, targetGroupKey } from '../measurements/target';
 import publicConfig from '../config/public.json';
 import FlightHome, { TripHistory } from './FlightHome';
 import Enrollment from './Enrollment';
@@ -537,44 +539,66 @@ function Sessions() {
       const measurements = await measurementStore.listMeasurements(id, 10000);
       const groups = new Map<
         string,
-        { total: number; failed: number; interrupted: number; latest?: string }
+        {
+          total: number;
+          failed: number;
+          interrupted: number;
+          latest?: string;
+          type?: string;
+          target?: any;
+        }
       >();
       for (const { measurement: m } of measurements) {
+        const groupKey = ['icmp_burst', 'icmp_rtt', 'tcp_connect'].includes(
+          m.type,
+        )
+          ? targetGroupKey(m)
+          : m.type;
         const g: {
           total: number;
           failed: number;
           interrupted: number;
           latest?: string;
-        } = groups.get(m.type) ?? { total: 0, failed: 0, interrupted: 0 };
+        } = groups.get(groupKey) ?? {
+          total: 0,
+          failed: 0,
+          interrupted: 0,
+        };
         if (!g.latest && m.success && m.value != null)
           g.latest = `${m.value.toFixed(2)} ${m.unit}`;
         g.total++;
         if (measurementOutcome(m) === 'failure') g.failed++;
         if (measurementOutcome(m) === 'interrupted') g.interrupted++;
-        groups.set(m.type, g);
+        groups.set(groupKey, { ...g, type: m.type, target: m });
       }
       setDetails({
         id,
-        items: [...groups].map(([type, g]) => ({
-          label:
-            (
-              {
-                icmp_burst: 'ICMP echo',
-                icmp_rtt: 'ICMP echo',
-                tcp_connect: 'TCP connection',
-                udp_echo: 'UDP echo',
-                traceroute: 'Traceroute',
-                http_rtt: 'HTTP latency',
-                loaded_download: 'Latency during download',
-                loaded_upload: 'Latency during upload',
-                ndt7_download: 'M-Lab download speed',
-                ndt7_upload: 'M-Lab upload speed',
-              } as Record<string, string>
-            )[type] ?? type.replaceAll('_', ' '),
-          value: `${g.total} measurements · ${g.failed} failed · ${
-            g.interrupted
-          } interrupted. Latest result: ${g.latest ?? 'unavailable'}.`,
-        })),
+        items: [...groups].map(([_key, g]) => {
+          const type = g.type!;
+          return {
+            label:
+              ((
+                {
+                  icmp_burst: 'ICMP echo',
+                  icmp_rtt: 'ICMP echo',
+                  tcp_connect: 'TCP connection',
+                  udp_echo: 'UDP echo',
+                  traceroute: 'Traceroute',
+                  http_rtt: 'HTTP latency',
+                  loaded_download: 'Latency during download',
+                  loaded_upload: 'Latency during upload',
+                  ndt7_download: 'M-Lab download speed',
+                  ndt7_upload: 'M-Lab upload speed',
+                } as Record<string, string>
+              )[type] ?? type.replaceAll('_', ' ')) +
+              (['icmp_burst', 'icmp_rtt', 'tcp_connect'].includes(type)
+                ? ' — ' + targetDescription(g.target)
+                : ''),
+            value: `${g.total} measurements · ${g.failed} failed · ${
+              g.interrupted
+            } interrupted. Latest result: ${g.latest ?? 'unavailable'}.`,
+          };
+        }),
       });
     } catch (e) {
       setError(message(e));
@@ -803,6 +827,7 @@ function Account() {
       <Divider />
       <Text variant="titleLarge">Research participation</Text>
       <ParticipationInfo />
+      <MlabDiagnostics />
 
       <Failure text={error} />
       <Button
