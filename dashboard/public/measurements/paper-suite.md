@@ -1,6 +1,6 @@
 # Paper-core-v2 collection
 
-New trips use the bundled [suite configuration](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/suite-config.md), configuration 3, policy `flight-paper-core-2026-11-30-hourly` and consent `skymeasure-paper-core-2026-11-30-hourly`. Historical [paper-core-v1](paper-suite-v1.md) records retain their original schedule, one-pair policy and interpretation. Configuration changes apply only to new trips.
+New trips use the bundled [suite configuration](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/suite-config.md), configuration 4, policy `flight-paper-core-2026-11-30-early-hourly` and consent `skymeasure-paper-core-2026-11-30-early-hourly`. Historical [paper-core-v1](paper-suite-v1.md) records retain their original schedule, one-pair policy and interpretation. Configuration changes apply only to new trips.
 
 ## Measurements and targets
 
@@ -33,7 +33,7 @@ Launch jitter is 0–15 seconds inside the reservation. The native test keeps a 
 
 Ordinary full deadlines determine pre-window guards. Defaults exclude two ICMP bursts, one UDP burst and two TCP attempts. These are planned opportunities, not packet samples. No fake failures, zero RTTs or per-probe displaced rows are created for those exclusions. Actual execution timestamps remain available. An unexplained process/clock gap is still a gap even inside a reservation.
 
-The current default is hourly: first eligible window and then every fourth round, at least 55 minutes between pair starts and at most sixteen pairs per rolling day across trips. No application byte cap or byte-based refusal applies to native, browser-reference or terminal M-Lab tests. The frequency ledger records observed payload without estimates, preserves orphan slots until rolling expiry, and exposes decisions in diagnostics and exports. Spread4 remains available as a fallback. Historical byte-limited configurations retain their original interpretation. See [hourly M-Lab](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/hourly-mlab.md).
+The current default is hourly: windows in rounds 0, 2, 6, 10…; the same-trip second pair can start after 30 minutes, with at least 55 minutes for other pair starts and at most sixteen pairs per rolling day across trips. No application byte cap or byte-based refusal applies to native, browser-reference or terminal M-Lab tests. The frequency ledger records observed payload without estimates, preserves orphan slots until rolling expiry, and exposes decisions in diagnostics and exports. Spread4 remains available as a fallback. Historical byte-limited configurations retain their original interpretation. See [hourly M-Lab](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/hourly-mlab.md).
 
 ## Evidence, exports and limits
 

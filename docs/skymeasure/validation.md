@@ -1,5 +1,13 @@
 # SkyMeasure implementation and validation history
 
+## 30 November: two first-hour M-Lab pairs, then hourly
+
+Configuration 4 and pilot 1.4.2 add a linked same-trip early second pair, native
+dispatch guards and deferred cooldown inside the existing exclusive window.
+The Mac harness follows the same schedule; historical consent/configuration
+and pending records remain valid. See the [dated early-pair report](collector-validation-2026-11-30-early-pair.md)
+for test results, frequency semantics and deployment/physical-test status.
+
 ## 30 November: hourly M-Lab, target evidence and protocol bundles
 
 Pilot 1.4.1 removes application M-Lab byte caps across Android, WebView and the

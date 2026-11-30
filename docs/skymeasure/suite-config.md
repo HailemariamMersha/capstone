@@ -8,8 +8,8 @@ The phone, Android registry asset and Mac reference use one validated source. En
 
 - Rounds and closed chunks: 5–60 minutes, independently configured. Light interval: at least 15 seconds. Heavy spacing: at least 30 seconds. At most ten targets per family, thirty hops and three probes per hop. Nominal job offset plus timeout must fit the round; this does not prove worst-case workload schedulability.
 - CDN limit: at most 1 MiB; content byte length and SHA-256 must match the object. CDN targets require credential-free HTTPS. Traceroute protocol is UDP or ICMP per target; never silently change it on failure.
-- M-Lab defaults to hourly opportunities, up to sixteen pairs per rolling day and 55-minute minimum spacing. Spread4 remains a six-hour/four-pair fallback. New trips require the hourly disclosure. No byte cap, estimated reservation, predictor or byte-based refusal applies. Observed application payload is reported separately; unknown usage stays unknown. The 36-direction guard is local, not a claim about the shared public-IP platform quota.
-- M-Lab window: +12:30 to +14:00 in the first and each designated round. Admission is recorded before pre-window guards. Only admitted windows suppress light opportunities; the full window is held even after early completion. Launch jitter is 0–15 seconds inside the window, with a sixty-second watchdog and ten-second cleanup allowance.
+- M-Lab defaults to opportunities near minutes 13 and 43, then hourly after the second pair (rounds 0, 2, 6, 10...). Up to sixteen pairs per rolling day apply. A 30-minute minimum applies only to the second pair linked to that trip's recorded first pair; other starts retain a 55-minute minimum across trips. Spread4 remains a six-hour/four-pair fallback. New trips require the hourly disclosure. No byte cap, estimated reservation, predictor or byte-based refusal applies. Observed application payload is reported separately; unknown usage stays unknown. The 36-direction guard is local, not a claim about the shared public-IP platform quota.
+- M-Lab window: +12:30 to +14:00 in the first and each designated round. Admission is recorded before pre-window guards. Only admitted windows suppress light opportunities; the full window is held even after early completion. Launch jitter is 0–15 seconds inside the window, with a sixty-second watchdog and ten-second cleanup allowance. Cooldown can defer launch inside the same window only when the full watchdog and cleanup still fit; admission does not reserve a test or bypass the native dispatch check.
 - Guard bounds use full ordinary attempt deadlines, not typical durations. Default exclusions are two ICMP bursts, one UDP burst and two TCP attempts, including pre-window guards. These are planned opportunities, not packet counts. Late cleanup and clock/process gaps remain explicit.
 - Live upload steps: at least ten seconds available, at most fifteen seconds per request, and a two-second guard before measurement work. Maximum 200 records and 512 KiB decoded target; a single large raw record stays intact. Closed chunks upload through resumable steps with native cancellation completion. Tail periods still contain minute probes.
 - Per-trip CDN/diagnostic/live-upload allowances are independently bounded at 60/20/20 MiB. Battery protection cannot be configured below 15%; trip ceiling cannot exceed twenty-four hours. Headers, retransmissions and post-trip traffic are outside these application payload allowances. M-Lab has shared frequency history across trips and no byte allowance.
@@ -20,9 +20,9 @@ The phone, Android registry asset and Mac reference use one validated source. En
 | Key | Default | Validation / meaning |
 | --- | --- | --- |
 | `suiteVersion` | `"paper-core-v2"` | Nonempty version text, at most 100 characters |
-| `configVersion` | `3` | Integer 1–100,000 |
-| `policyVersion` | `"flight-paper-core-2026-11-30-hourly"` | Nonempty version text, at most 100 characters |
-| `consentVersion` | `"skymeasure-paper-core-2026-11-30-hourly"` | Nonempty version text, at most 100 characters |
+| `configVersion` | `4` | Integer 1–100,000 |
+| `policyVersion` | `"flight-paper-core-2026-11-30-early-hourly"` | Nonempty version text, at most 100 characters |
+| `consentVersion` | `"skymeasure-paper-core-2026-11-30-early-hourly"` | Nonempty version text, at most 100 characters |
 | `round.intervalMs` | `900000` | 300,000–3,600,000 ms |
 | `round.maxLatenessMs` | `90000` | 0–90,000 ms |
 | `light.intervalMs` | `60000` | 15,000–3,600,000 ms |
@@ -106,9 +106,13 @@ The phone, Android registry asset and Mac reference use one validated source. En
 | `mlab.profiles.spread4.everyRounds` | `24` | 1–96 rounds |
 | `mlab.profiles.spread4.maxRunsPer24h` | `4` | 1–4 pair reservations |
 | `mlab.profiles.spread4.minSpacingMs` | `21300000` | 21,300,000–86,400,000 ms |
+| `mlab.profiles.spread4.initialSpacingRounds` | `24` | 1 through everyRounds; gap from first to second opportunity, then everyRounds |
+| `mlab.profiles.spread4.initialMinSpacingMs` | `21300000` | At least 21,300,000 ms; no early exception |
 | `mlab.profiles.hourly.everyRounds` | `4` | 1–96 rounds |
 | `mlab.profiles.hourly.maxRunsPer24h` | `16` | 1–16 pair reservations |
 | `mlab.profiles.hourly.minSpacingMs` | `3300000` | 3,300,000–86,400,000 ms |
+| `mlab.profiles.hourly.initialSpacingRounds` | `2` | 1 through everyRounds; gap from first to second opportunity, then everyRounds |
+| `mlab.profiles.hourly.initialMinSpacingMs` | `1800000` | At least 1,800,000 ms; same-trip second-pair exception only |
 | `mlab.maxDirectionStartsPer24h` | `36` | 2–36 conservative direction reservations |
 | `mlab.window.startOffsetMs` | `750000` | Within the round |
 | `mlab.window.endOffsetMs` | `840000` | At least 1,000 ms after start; within round |
@@ -116,7 +120,7 @@ The phone, Android registry asset and Mac reference use one validated source. En
 | `mlab.window.watchdogMs` | `60000` | 1,000–60,000 ms |
 | `mlab.window.cleanupGuardMs` | `10000` | 2,000–15,000 ms; watchdog + jitter + cleanup must fit |
 | `mlab.orphanAfterMs` | `120000` | 120,000–600,000 ms; pending status expires, frequency slot remains |
-| `collector.version` | `"collector-scheduler-2026-11-30"` | Nonempty version text, at most 100 characters |
+| `collector.version` | `"collector-scheduler-2026-11-30-early-pair"` | Nonempty version text, at most 100 characters |
 | `collector.toleranceMs` | `1000` | 0–2,000 ms |
 | `collector.gapMs` | `90000` | 60,000–600,000 ms |
 | `collector.timingGapToleranceMs` | `2000` | 0–10,000 ms |

@@ -598,7 +598,7 @@ These fields occur in diagnostics, event JSON and protocol bundle manifests. Byt
 | `reason` | eligible, QUOTA_COUNT, QUOTA_SPACING, QUOTA_DIRECTIONS, CLOCK_ROLLBACK or explicit unavailable state. | string | none |
 | `usedPairs` | Pair starts retained in the rolling 24-hour window, including orphans. | integer | pairs |
 | `maxPairs` | Configured rolling pair-count guard. | integer | pairs |
-| `minSpacingMs` | Required time between starts; independent of traffic volume. | integer | milliseconds |
+| `minSpacingMs` | Effective spacing for this decision; normally 55 minutes for hourly. A same-trip second-window decision can use 30 minutes when the previous recorded start belongs to that trip's round zero. Independent of traffic volume. | integer | milliseconds |
 | `maxDirectionStarts` | Additional installation-wide direction-start guard. | integer | directions |
 | `nextEligibleAt` | Earliest locally eligible time calculated from retained start history; unavailable when not computable. | integer &#124; null | Unix milliseconds |
 | `entries[].id` | Opaque local run identifier. Legacy starts retain stable migration identifiers. | string | none |
@@ -616,3 +616,5 @@ These fields occur in diagnostics, event JSON and protocol bundle manifests. Byt
 | `entries[].finishedAt` | Time the lifecycle reached a terminal state; absent for unknown/pending work. | integer &#124; absent | Unix milliseconds |
 | `byteAccounting` | observed_application_payload_only; excludes network overhead and retransmissions. | string | none |
 | `entries[].groundTest` | Recorded ground-test classification for the run; null/absent means not recorded by an older or external path. It does not create a separate quota. | boolean &#124; null &#124; absent | none |
+| `entries[].tripId` | Owning trip for scheduled admission. Links the early second pair to its actual first attempt. Missing on historical/manual starts; never inferred. | string &#124; absent | none |
+| `entries[].roundIndex` | Zero-based round of this scheduled start. Round zero supplies the same-trip first-pair link; round two is the default early second opportunity. Missing on historical/manual starts. | integer &#124; absent | rounds |

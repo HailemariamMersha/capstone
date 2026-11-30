@@ -304,7 +304,7 @@ const Mbps = config.uploadBytes * 8 / (durationMs * 1000);`,
     library:
       'ndt7-client-android 0.2.2-skymeasure.5 through the Android adapter',
     schedule:
-      'Conditional exclusive window at +12:30–14:00 in designated rounds. Default hourly: first round, then every fourth round, at most sixteen pairs per rolling day and at least 55 minutes apart. Runs are time-based with no application byte cap. Observed payload counters and shared frequency decisions are retained; unknown usage stays unknown.',
+      'Conditional exclusive window at +12:30–14:00 in designated rounds. Current default: rounds 0, 2, 6, 10 (two first-hour windows, then hourly). The second pair permits 30-minute spacing only after the same trip’s recorded first pair; other starts retain 55-minute spacing. At most sixteen pairs per rolling day. Cooldown may defer dispatch inside a window while retaining the full watchdog/cleanup. Historical schedules keep their original meanings. Runs are time-based with no application byte cap. Observed payload counters and shared frequency decisions are retained; unknown usage stays unknown.',
     how: 'Discover an M-Lab server, then run the library download and upload tests over secure WebSockets. These are time-based bulk transfers, normally about ten seconds per direction, rather than requests for a fixed five-megabyte file.',
     request:
       'GET https://locate.measurementlab.net/v2/nearest/ndt/ndt7?client_name=skymeasure-android&client_version=0.2.2-skymeasure.5\nThen use the returned signed WSS URLs for /ndt/v7/download and /ndt/v7/upload on the selected M-Lab host. Signed URL credentials are not shown here.',

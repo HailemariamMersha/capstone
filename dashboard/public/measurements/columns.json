@@ -3568,7 +3568,7 @@
       "units": "pairs"
     },
     "minSpacingMs": {
-      "meaning": "Required time between starts; independent of traffic volume.",
+      "meaning": "Effective spacing for this decision; normally 55 minutes for hourly. A same-trip second-window decision can use 30 minutes when the previous recorded start belongs to that trip's round zero. Independent of traffic volume.",
       "datatype": "integer",
       "units": "milliseconds"
     },
@@ -3656,6 +3656,16 @@
       "meaning": "Recorded ground-test classification for the run; null/absent means not recorded by an older or external path. It does not create a separate quota.",
       "datatype": "boolean | null | absent",
       "units": "none"
+    },
+    "entries[].tripId": {
+      "meaning": "Owning trip for scheduled admission. Links the early second pair to its actual first attempt. Missing on historical/manual starts; never inferred.",
+      "datatype": "string | absent",
+      "units": "none"
+    },
+    "entries[].roundIndex": {
+      "meaning": "Zero-based round of this scheduled start. Round zero supplies the same-trip first-pair link; round two is the default early second opportunity. Missing on historical/manual starts.",
+      "datatype": "integer | absent",
+      "units": "rounds"
     }
   }
 }
