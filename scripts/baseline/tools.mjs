@@ -914,16 +914,17 @@ export function parseNdt7(stdout) {
 
 export async function ndt7(
   version,
-  { signal, timeoutMs, remainingBytes = Infinity, run = exec },
+  { signal, timeoutMs, onUsage, run = exec },
 ) {
   const timestamp = new Date().toISOString();
   const stop = new AbortController();
   const cancel = () => stop.abort();
   signal?.addEventListener('abort', cancel);
   if (signal?.aborted) cancel();
-  let pendingText = '',
-    capped = false;
-  const counters = { download: 0, upload: 0 };
+  let pendingText = '';
+  let lastUsageAt = 0,
+    usageWrite = Promise.resolve();
+  const counters = { download: null, upload: null };
   const onStdout = chunk => {
     pendingText += chunk;
     const lines = pendingText.split('\n');
@@ -939,12 +940,16 @@ export async function ndt7(
           value.Test in counters
         ) {
           counters[value.Test] = Math.max(
-            counters[value.Test],
+            counters[value.Test] ?? 0,
             value.AppInfo.NumBytes,
           );
-          if (counters.download + counters.upload >= remainingBytes) {
-            capped = true;
-            stop.abort();
+          if (onUsage && Date.now() - lastUsageAt >= 1000) {
+            lastUsageAt = Date.now();
+            const usage = {
+              observedDownloadBytes: counters.download,
+              observedUploadBytes: counters.upload,
+            };
+            usageWrite = usageWrite.then(() => onUsage(usage)).catch(() => {});
           }
         }
       } catch {
@@ -958,16 +963,14 @@ export async function ndt7(
     onStdout,
   });
   signal?.removeEventListener('abort', cancel);
+  await usageWrite;
   const parsed = parseNdt7(outcome.stdout);
   return {
     runs: [outcome],
-    chargedBytes: outcome.spawnError
-      ? 0
-      : [parsed.download, parsed.upload].every(
-          r => r.client?.bytes != null && r.complete && !r.failure,
-        ) && !outcome.stoppedBy
-      ? parsed.download.client.bytes + parsed.upload.client.bytes
-      : null,
+    usage: {
+      observedDownloadBytes: parsed.download.client?.bytes ?? null,
+      observedUploadBytes: parsed.upload.client?.bytes ?? null,
+    },
     pair: ['download', 'upload'].map(direction => {
       const r = parsed[direction];
       const counter = direction === 'download' ? r.client : r.server;
@@ -981,8 +984,6 @@ export async function ndt7(
         ? 'complete'
         : rateLimited
         ? 'rate_limit'
-        : capped
-        ? 'data_threshold'
         : outcome.stoppedBy ??
           (r.failure || outcome.spawnError ? 'network' : 'invalid_response');
       return {
@@ -992,13 +993,7 @@ export async function ndt7(
         value: success ? (counter.bytes * 8) / counter.seconds / 1e6 : null,
         unit: 'Mbps',
         success,
-        errorType: success
-          ? null
-          : rateLimited
-          ? 'skipped'
-          : capped
-          ? 'cancelled'
-          : stopReason,
+        errorType: success ? null : rateLimited ? 'skipped' : stopReason,
         errorMessage: success
           ? null
           : `NDT7 reference: ${stopReason}. Raw terminal evidence is stored separately.`,
@@ -1012,9 +1007,7 @@ export async function ndt7(
           version,
           source: direction === 'download' ? 'client' : 'server',
           stopReason,
-          byteThreshold: Number.isFinite(remainingBytes)
-            ? remainingBytes
-            : null,
+          byteThreshold: null,
           observedPartialMbps:
             !success && r.client?.seconds > 0
               ? (r.client.bytes * 8) / r.client.seconds / 1e6

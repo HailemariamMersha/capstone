@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 import { createMlabLedger } from './mlab-ledger.mjs';
-import { SUITE, resolveSuite, configHash } from '../../src/config/suiteConfig.ts';
+import {
+  SUITE,
+  resolveSuite,
+  configHash,
+} from '../../src/config/suiteConfig.ts';
 /** Baseline runner. See docs/measurements/validation.md. Nothing is uploaded. */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -44,7 +48,7 @@ const HELP = `Usage: npm run baseline:run -- [options]
   --phone-started-at TIME    coordinate Start buttons; qualification is explicitly assumed +60 s
   --paired-suite full|light  full suite on the shared link (default); light preserves the 30 s shift
   --accept-mlab              enable the configured NDT7 windows. Publishes your public IP and results
-                             to M-Lab, subject to the shared 2.5 GB rolling allowance.
+                             to M-Lab, subject to shared count/spacing guards with no byte cap.
   --upload-pause 22s         length of the simulated upload gap
   --no-control               skip the extra router and lab-server probes
   --pcap                     also capture probe packets with tcpdump (needs root)
@@ -369,11 +373,7 @@ export function createRunner(settings, output, versions) {
           ? await settings.mlabLedger
               .reserve(id)
               .catch(() => ({ allowed: false, reason: 'STORAGE' }))
-          : {
-              allowed: true,
-              remainingBytes:
-                SUITE.mlab.profiles[SUITE.mlab.profile].byteBudgetPer24h,
-            };
+          : { allowed: true };
         if (!quota.allowed)
           return {
             runs: [],
@@ -391,15 +391,16 @@ export function createRunner(settings, output, versions) {
         const result = await tools.ndt7(versions.ndt7, {
           signal,
           timeoutMs,
-          remainingBytes: quota.remainingBytes,
+          onUsage: usage => settings.mlabLedger?.observe(id, usage),
         });
         let uncertain = false;
         if (settings.mlabLedger)
           await settings.mlabLedger
-            .settle(
+            .finish(
               id,
-              result.chargedBytes ?? quota.remainingBytes,
-              result.pair.some(r => !r.success),
+              result.usage,
+              result.pair.every(r => r.success),
+              result.pair.every(r => r.success) ? 'complete' : 'interrupted',
             )
             .catch(() => {
               uncertain = true;
@@ -408,7 +409,7 @@ export function createRunner(settings, output, versions) {
           Object.assign((row.reference ??= {}), {
             runId: id,
             profile: SUITE.mlab.profile,
-            chargedBytes: result.chargedBytes ?? quota.remainingBytes,
+            frequencyLedger: await settings.mlabLedger?.admission(),
             ledgerUncertain: uncertain,
           });
         return result;
