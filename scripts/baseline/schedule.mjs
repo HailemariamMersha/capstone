@@ -705,7 +705,7 @@ export async function runSchedule(deps, options) {
                 SUITE.mlab.window.cleanupGuardMs <=
               w.endAt
             ) {
-              await execute(
+              const results = await execute(
                 ['ndt7_download', 'ndt7_upload'],
                 w.launchAt,
                 SUITE.mlab.window.watchdogMs,
@@ -714,6 +714,11 @@ export async function runSchedule(deps, options) {
                   w.endAt - SUITE.mlab.window.cleanupGuardMs - now,
                 ),
               );
+              trip.mlab.status = results.every(r => r.success)
+                ? 'complete'
+                : results.every(r => r.errorType === 'skipped')
+                ? 'skipped'
+                : 'error';
               w.mlabFinishedAt = clock.now();
               lastHeavyEnd = clock.now();
             } else

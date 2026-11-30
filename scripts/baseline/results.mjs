@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { measurementOutcome } from '../../src/measurements/outcome.ts';
-import { SUMMARY_SCHEMA, summarize } from './summary.mjs';
+import { SUMMARY_SCHEMA, summarize, targetSummaries } from './summary.mjs';
 import { paperComparisons } from './compare.mjs';
 import {
   createPrivateDirectory,
@@ -222,6 +222,7 @@ export async function createOutput(directory, metadata) {
             config.validationMode ??
             'standalone_full_suite',
           mlab: trip.mlab?.status ?? 'not_requested',
+          mlabStatusScope: 'last_executed_pair; all directions and admission decisions remain in records/events',
           config,
           environment,
           measurements: all.length,
@@ -229,6 +230,7 @@ export async function createOutput(directory, metadata) {
           interrupted: all.filter(m => measurementOutcome(m) === 'interrupted')
             .length,
           protocols: summarize(all),
+          targetResults: targetSummaries(all),
           controls: summarize(controls),
           paper: paperComparisons(all),
         };
@@ -341,6 +343,9 @@ export async function createOutput(directory, metadata) {
               } | ${number(s.medianPhasesMs.totalMs)} |`,
           )
           .join('\n');
+        const lightTargets = summary.targetResults.map(s =>
+          `| ${escape(s.type)} | ${escape(s.targetRole)} | ${escape(s.targetHost ?? 'unavailable')}${s.targetPort == null ? '' : ':' + s.targetPort} | ${s.attempts} | ${s.replies}/${s.sampleCount} | ${number(s.medianMs)} | ${number(s.lossPercent)} |`,
+        ).join('\n');
         await writePrivate(
           directory,
           'report.md',
@@ -350,7 +355,7 @@ Run: ${runId}. Status: **${summary.status}** (${summary.reason}).
 
 ${summary.startedAt} to ${summary.endedAt}, in UTC. Mode: **${summary.validationMode}**.
 
-These are reference-computer observations, not flight validation or proof of phone accuracy. Upload pauses are simulated; ASN admission, battery management and phone background behaviour are not exercised.
+These are reference-computer observations, not flight validation or proof of phone accuracy. ${config.uploadSimulation === 'pause_only' ? 'Historical upload pauses are simulated.' : 'Current rounds have no fixed upload pause; phone upload traffic is not reproduced.'} ASN admission, battery management and phone background behaviour are not exercised.
 
 ${summary.validationMode === 'paired_full_shared_load'
   ? 'Full paired suite: both devices share the connection. Concurrent M-Lab, CDN and other traffic can change timings and throughput. Jobs remain serialized on this computer. Compare actual intervals and report known heavy-test overlaps; these results are not independent capacity measurements.'
@@ -364,7 +369,11 @@ ${all.length} measurements in ${sessions.length} segments. Failure counts exclud
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 ${stats}
 
-Different CDN providers and traceroute targets must be compared separately; the generic scalar median is not a pooled CDN result.
+Different targets must be compared separately. Mixed-target protocol totals have no pooled latency median. M-Lab's summary status describes the last executed pair; inspect protocol counts and window events for all outcomes and refusals.
+
+| Probe | Role | Destination | Attempts | Replies / samples | Median ms | Recorded-probe loss % |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+${lightTargets}
 
 | Paper test | Target | Successful | Median total ms |
 | --- | --- | ---: | ---: |

@@ -8,8 +8,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { pairedTimes, QUALIFICATION_MS, runSchedule } from './schedule.mjs';
 import * as tools from './tools.mjs';
-import { clockTime, createOutput, duration, envValues, isTunnel, pairingSettings, parseRoute } from './run.mjs';
-import { protocolSummary, wilson } from './summary.mjs';
+import { clockTime, createOutput, createRunner, duration, envValues, isTunnel, pairingSettings, parseRoute, preflightTargets, tcpTarget } from './run.mjs';
+import { protocolSummary, targetSummaries, wilson } from './summary.mjs';
+import { SUITE } from '../../src/config/suiteConfig.ts';
 import { compare, endpointOf, loadSessions, markdown, readInputs, saveComparison } from './compare.mjs';
 import { fingerprint, verifyEvidence } from './evidence.mjs';
 
@@ -1240,4 +1241,107 @@ test('ICMP terminal traceroute replies are labelled independently of UDP port-un
       .parseTraceroute(output, 'icmp')
       .samples.every(s => s.kind === 'echo_reply'),
   );
+});
+
+test('configured primary and fixed-control TCP destinations reach curl with their own ports and truthful labels', async () => {
+  const suite = structuredClone(SUITE);
+  suite.light.tcpHost = 'tcp.example.org';
+  suite.light.tcpPort = 8443;
+  suite.light.control.host = '198.51.100.77';
+  suite.light.control.tcpPort = 9443;
+  const commands = [];
+  const output = {
+    newId: () => 'a'.repeat(32), sessionId: 'segment', snapshot: {},
+    saveRaw: async () => 'raw/fixture.json',
+  };
+  const runner = createRunner({}, output, { curl: 'fixture' }, {
+    suite,
+    toolset: { ...tools, tcpConnect: (url, options) => tools.tcpConnect(url, {
+      ...options,
+      run: async (command, args) => {
+        commands.push([command, ...args]);
+        return { argv: [command, ...args], durationMs: 30, code: 60,
+          stdout: JSON.stringify({ remote_ip: url.includes('198.51.100.77') ? '198.51.100.77' : '192.0.2.10',
+            time_namelookup: 0.002, time_connect: 0.025, time_total: 0.03, exitcode: 60 }),
+          stderr: 'TLS failure after a valid TCP connection' };
+      },
+    }) },
+  });
+  const options = { timeoutMs: 12000, signal: new AbortController().signal };
+  const primary = await runner('tcp_connect', options);
+  const control = await runner('tcp_connect', { ...options,
+    paperJob: { targetId: suite.light.control.id, roundId: 0 } });
+  assert.equal(commands[0].at(-1), 'https://tcp.example.org:8443');
+  assert.equal(commands[1].at(-1), 'https://198.51.100.77:9443');
+  assert.equal(primary.targetHost, 'tcp.example.org');
+  assert.equal(primary.details.targetPort, 8443);
+  assert.equal(primary.targetRole, 'primary');
+  assert.equal(control.targetHost, '198.51.100.77');
+  assert.equal(control.details.targetPort, 9443);
+  assert.equal(control.targetRole, 'fixed_control');
+  assert.equal(control.baseline.resolvedAddress, '198.51.100.77');
+  assert.equal(control.success, true, 'a later TLS failure does not erase the TCP connection');
+  assert.equal(tcpTarget('fixed_control', suite).url, commands[1].at(-1));
+});
+
+test('preflight covers independently configured ICMP/TCP and control destinations for the enabled scope', () => {
+  const suite = structuredClone(SUITE);
+  suite.light.icmpHost = 'icmp.example.org';
+  suite.light.tcpHost = 'tcp.example.org';
+  const settings = { probeUrl: 'https://probe.example.org', udpHost: '192.0.2.5', paired: true, pairedSuite: 'full' };
+  const full = new Map(preflightTargets(settings, suite));
+  assert.equal(full.get('google'), 'icmp.example.org');
+  assert.equal(full.get('tcp_primary'), 'tcp.example.org');
+  assert.equal(full.get('fixed_control'), SUITE.light.control.host);
+  assert.ok(full.has('resolver'));
+  assert.equal([...full.keys()].filter(k => k.startsWith('trace:')).length, 5);
+  const light = new Map(preflightTargets({ ...settings, pairedSuite: 'light' }, suite));
+  assert.equal(light.has('fixed_control'), false);
+  assert.equal(light.has('resolver'), false);
+  assert.equal(light.get('tcp_primary'), 'tcp.example.org');
+});
+
+test('ninety-minute current reference runs execute two hourly M-Lab pairs and keep the last pair status current', async () => {
+  const r = await simulate({ durationMs: 90 * 60000, policy: PAPER_TRIP_POLICY, controls: false, mlab: true });
+  const starts = r.saved.filter(m => m.type === 'ndt7_download').map(start);
+  assert.equal(starts.length, 2);
+  assert.equal(starts[1] - starts[0], 3600000);
+  assert.equal(r.saved.filter(m => m.type === 'ndt7_upload').length, 2);
+  assert.equal(r.trip.mlab.status, 'complete');
+  assert.equal(r.overlap, false);
+  assert.equal(r.events.some(e => e.kind === 'upload_pause'), false);
+});
+
+test('reference summary retains separate target medians instead of pooling primary and fixed-control latency', () => {
+  const rows = [
+    { type: 'icmp_burst', targetRole: 'primary', targetHost: 'google.com', success: true, value: 25,
+      details: { samples: [{ rttMs: 25 }] } },
+    { type: 'icmp_burst', targetRole: 'fixed_control', targetHost: '142.250.190.238', success: true, value: 275,
+      details: { samples: [{ rttMs: 275 }] } },
+    { type: 'tcp_connect', targetRole: 'primary', targetHost: 'tcp.example.org', success: true, value: 0,
+      details: { targetPort: 443, samples: [{ rttMs: 0 }] } },
+    { type: 'tcp_connect', targetRole: 'primary', targetHost: 'tcp.example.org', success: true, value: 20,
+      details: { targetPort: 8443, samples: [{ rttMs: 20 }] } },
+  ];
+  assert.equal(protocolSummary('icmp_burst', rows).medianMs, null);
+  assert.equal(protocolSummary('tcp_connect', rows).medianMs, null);
+  const targets = targetSummaries(rows);
+  assert.equal(targets.length, 4);
+  assert.deepEqual(targets.map(t => t.medianMs), [25, 275, 0, 20]);
+  assert.deepEqual(targets.filter(t => t.type === 'tcp_connect').map(t => t.targetPort), [443, 8443]);
+});
+
+test('NDT7 uses an explicit executable path and preserves both time-based directions without a byte threshold', async () => {
+  let invoked;
+  const result = await tools.ndt7('v0.10.1', {
+    timeoutMs: 60000,
+    command: '/private/fixture-tools/ndt7-client',
+    run: async (command, args) => {
+      invoked = [command, ...args];
+      return { stdout: fixture('ndt7.jsonl'), stderr: '', code: 0, durationMs: 21000, argv: invoked };
+    },
+  });
+  assert.deepEqual(invoked, ['/private/fixture-tools/ndt7-client', '-format=json']);
+  assert.equal(result.pair.length, 2);
+  assert.ok(result.pair.every(m => m.reference.byteThreshold === null));
 });

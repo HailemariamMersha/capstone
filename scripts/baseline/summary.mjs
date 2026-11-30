@@ -47,7 +47,8 @@ export function protocolSummary(type, all) {
   const separateTargets =
     type === 'cdn_fetch' ||
     (['icmp_burst', 'tcp_connect'].includes(type) &&
-      new Set(rows.map(m => m.targetRole ?? 'primary')).size > 1) ||
+      new Set(rows.map(m => JSON.stringify([m.targetRole ?? 'primary',
+        m.targetHost ?? null, m.details?.targetPort ?? null]))).size > 1) ||
     (type === 'traceroute' &&
       new Set(rows.map(m => m.targetId ?? m.targetHost)).size > 1);
   // Loss counts only probes that were sent and then answered or timed out.
@@ -71,8 +72,8 @@ export function protocolSummary(type, all) {
     reached: rows.filter(m => m.route?.reached).length,
     sampleCount: samples.length,
     replies: rtts.length,
-    medianMs: burst || /tcp/.test(type) ? median(rtts) : null,
-    p95Ms: burst || /tcp/.test(type) ? quantile(rtts, 0.95) : null,
+    medianMs: !separateTargets && (burst || /tcp/.test(type)) ? median(rtts) : null,
+    p95Ms: !separateTargets && (burst || /tcp/.test(type)) ? quantile(rtts, 0.95) : null,
     lossPercent:
       burst && outcomes.length ? (100 * lost) / outcomes.length : null,
     lossInterval95: burst ? wilson(lost, outcomes.length) : null,
@@ -88,3 +89,21 @@ export const summarize = measurements =>
   [...new Set(measurements.map(m => m.type))]
     .sort()
     .map(type => protocolSummary(type, measurements));
+
+/** Parent/probe counts and latency remain separate for different configured targets. */
+export function targetSummaries(measurements) {
+  const groups = new Map();
+  for (const m of measurements) {
+    if (!['icmp_burst', 'tcp_connect'].includes(m.type)) continue;
+    const key = JSON.stringify([m.type, m.targetRole ?? 'primary', m.targetHost ?? null,
+      m.details?.targetPort ?? null]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(m);
+  }
+  return [...groups.values()].map(rows => ({
+    ...protocolSummary(rows[0].type, rows),
+    targetRole: rows[0].targetRole ?? 'primary',
+    targetHost: rows[0].targetHost ?? null,
+    targetPort: rows[0].details?.targetPort ?? null,
+  }));
+}

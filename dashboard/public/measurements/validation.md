@@ -6,7 +6,7 @@ This page covers what the script does, how to run it, which tools it uses and wh
 
 For separate app/Mac JSON files containing the recorded hops, probes, callbacks and command output, see [packaging supervisor evidence](supervisor-evidence.md). Packaging works offline, includes all outcomes and reports shortfalls toward fifteen executions per target; it does not start a new experiment.
 
-**Configurable suite update, 30 November 2026:** the harness uses the same validated suite JSON and round planner as the phone. Minute probes keep primary google.com; a separate once-per-round ICMP/TCP control pins 142.250.190.238 (curl uses --resolve). Comparisons export primary and fixed-control cohorts separately. Facebook traceroute uses ICMP; the other trace targets retain UDP. M-Lab requires explicit --accept-mlab and shares a persistent local rolling ledger across reference runs. Default opportunities are the first and every twenty-fourth round, not every hour. An admitted +12:30–14:00 reservation remains exclusive after early completion; no simulated 25-second upload pause is inserted into new rounds. The Mac does not upload participant records, so it cannot validate the phone's idle upload transport or Android execution.
+**Current configuration, 30 November 2026:** baseline-5 uses the same validated configuration 3 and round planner as APK 1.4.1. Minute probes keep primary google.com; a separate once-per-round ICMP/TCP control uses literal 142.250.190.238. Both TCP destinations honor their configured ports. Reports and comparisons keep primary/control destinations separate. Facebook traceroute uses ICMP; the other trace targets retain UDP. With explicit `--accept-mlab`, opportunities are the first and every fourth fifteen-minute round (hourly), subject to 55-minute spacing, sixteen pairs per rolling day and the direction guard. There is no M-Lab byte cap. The persistent reference ledger is local to this computer; it does not share slots with the phone, while M-Lab's external public-IP limits can affect both. An admitted +12:30–14:00 reservation remains exclusive after early completion; no fixed upload pause is inserted into current rounds. The computer does not upload participant records, so it cannot validate the phone's idle upload transport or Android execution. See [all configurable fields](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/suite-config.md).
 
 **Full paired update, 28 November 2026:** runs with `--phone-qualified-at` now default to the **full app measurement suite on the shared connection**. Add `--accept-mlab` to include the consented NDT7 pair. `--paired-suite light` preserves the previous light-only mode. Full paired runs are labelled `paired_full_shared_load`; concurrent traffic is part of the observed conditions. Their comparisons retain both the overlap-excluded subset and a separately labelled shared-load subset.
 
@@ -108,7 +108,7 @@ ndt7-client -format=json
 
 On macOS, `ping` adds its 1 s send interval to the wait, so a lost echo took 3 s instead of the app's 2 s. `-i 0.1` brings it to 2.1 s.
 
-`-q` is the first curl argument, so local `.curlrc` settings cannot add redirects, retries or other request changes. Hostname traceroutes first resolve and pin IPv4, with a 20 s resolution limit inside the same 45 s overall attempt deadline. Process termination can add up to two seconds of kill grace; the actual elapsed duration is retained. Cancellation interrupts the wait for resolution; the OS resolver itself may finish later. Raw evidence records the lookup and traceroute separately. Standalone preflight checks routing to all five trace targets, all five CDN hosts, the resolver-discovery host, Google and the probe server. Paired preflight checks only its enabled Google/lab targets and does not require traceroute. These are observations at preflight, not a guarantee that routes remain unchanged.
+`-q` is the first curl argument, so local `.curlrc` settings cannot add redirects, retries or other request changes. Hostname traceroutes first resolve and pin IPv4, with a 20 s resolution limit inside the same 45 s overall attempt deadline. Process termination can add up to two seconds of kill grace; the actual elapsed duration is retained. Cancellation interrupts the wait for resolution; the OS resolver itself may finish later. Raw evidence records the lookup and traceroute separately. Standalone and full paired preflight check all configured traceroute/CDN/resolver targets, separate primary ICMP/TCP hosts, fixed control and probe endpoints. Only light paired mode omits heavy targets and the traceroute-tool requirement. These are observations at preflight, not a guarantee that routes remain unchanged.
 </details>
 
 ## Running it
@@ -118,13 +118,14 @@ You need Node 22.13 or later, Python 3 and the root npm dependencies (npm ci). T
 1. Install the tools.
    - **Linux:** `sudo apt install iputils-ping traceroute curl python3`
    - **macOS:** nothing to install.
-   - **M-Lab, optional:** `go install github.com/m-lab/ndt7-client-go/cmd/ndt7-client@v0.10.1`, with `~/go/bin` on your `PATH`. Set `NDT7_CLIENT_VERSION=v0.10.1` so the version is recorded.
+   - **M-Lab, optional:** `go install github.com/m-lab/ndt7-client-go/cmd/ndt7-client@v0.10.1`, with `~/go/bin` on your `PATH`. The runner also detects an existing `build/validation-tools/bin/ndt7-client`; `--ndt7-client /absolute/path/to/ndt7-client` overrides that selection. Preflight reads Go build metadata when available, or uses explicitly supplied `NDT7_CLIENT_VERSION` with its source labelled. The selected command and version source are saved in `run.json`.
 2. Put `SKYMEASURE_PROBE_URL` and `SKYMEASURE_UDP_IPV4` in `.env.skymeasure.local`. Other keys in that file are ignored.
 3. Join the phone's Wi-Fi and **turn off any VPN**. The Mac reference refuses tunnel routes; the phone separately permits a verified VPN-over-Wi-Fi route and still requires an allowed ASN. Do not compare these routes as equivalent without verifying their egress and destinations.
 4. Check, then run:
 
 ```sh
 npm run baseline:run -- --check           # checks only
+npm run baseline:run -- --check --accept-mlab  # also verifies the NDT7 tool; does not run a speed test
 npm run baseline:run -- --duration 20m  # full suite, phone stopped
 npm run baseline:run -- --help            # all options
 npm run baseline:test                     # automated tests
@@ -139,7 +140,7 @@ Start the trip on the phone and note the time it begins collecting. Within two m
 
 ```sh
 npm run baseline:run -- --duration 1h \
-  --phone-qualified-at 2026-11-28T14:03:20+04:00 \
+  --phone-qualified-at 2026-11-30T18:00:00+04:00 \
   --paired-suite full --accept-mlab
 ```
 
@@ -147,7 +148,9 @@ Replace the example with the phone's actual qualification timestamp. An ISO time
 
 To coordinate tapping Start before qualification, supply `--phone-started-at <ISO-time>` instead of `--phone-qualified-at`. The runner explicitly records an **assumed** qualification sixty seconds after that start marker; `pairing.phoneQualifiedAt` stays null and `anchorSource` records the assumption. Start-button coordination is not exact probe synchronization. Use actual attempt timestamps and the phone's eventual export to assess alignment; a supplied start cue is not a verified phone clock reading. The two timestamp options are mutually exclusive.
 
-This runs **every current app measurement type**, including one terminal M-Lab download/upload pair. Controlled transfer pairs remain absent because the current app no longer schedules them. Both devices may fetch CDN objects or run M-Lab at overlapping times, which can change completion times, RTT, non-response and available throughput. These are shared-load observations, not two independent measurements of unloaded capacity. The `--accept-mlab` option still explicitly accepts public-IP/result publication and potentially gigabytes of traffic.
+This runs **every current app measurement type**, including both NDT7 directions at eligible hourly windows. A fresh one-hour run normally has one opportunity and a ninety-minute run two; admission can still be refused. Controlled transfer pairs remain absent because the current app no longer schedules them. Both devices may fetch CDN objects or run M-Lab at overlapping times, which can change completion times, RTT, non-response and available throughput. These are shared-load observations, not two independent measurements of unloaded capacity. The `--accept-mlab` option still explicitly accepts public-IP/result publication and potentially gigabytes of traffic.
+
+Preflight prints the suite/configuration version, M-Lab profile and bundled SHA-256. Compare that hash with `bundledSuiteConfigHash` in the APK's receipt manifest. The complete resolved configuration and environment-specific hash are saved in `run.json` and every segment; the phone freezes its own configuration at trip creation. Editing suite JSON changes the next terminal run immediately, but requires rebuilding/reinstalling the APK before the phone can use it. Do not change configuration during a paired run. Joining an existing phone run skips expired slots rather than replaying them; use its original time anchor and report the actual overlap.
 
 For the previous light-only behavior, use `--paired-suite light` and omit `--accept-mlab`. That mode shifts ICMP/UDP/TCP by thirty seconds and excludes traceroutes, CDN, resolver discovery and M-Lab. The light mode still rejects `--accept-mlab` instead of silently ignoring consent or changing scope.
 
@@ -169,7 +172,7 @@ Files go to `build/baseline/<run>/`, which Git ignores. The runner uses owner-on
 | `control.json` | Extra router and lab-server probes that the app does not run |
 | `run.json` | Recording/final status, configuration, tool versions, initial route/clock context, Git revision, dirty-source indication, source-file SHA-256 fingerprints, warnings and helper/capture status |
 | `baseline.json` | All closed session exports in one file; accepted directly by `baseline:compare` |
-| `summary.json` | Counts and per-protocol summaries, with failures separated from interruptions; paper phases remain grouped by target |
+| `summary.json` | Counts and per-protocol summaries, failures separated from interruptions, separate ICMP/TCP `targetResults` and paper phases by target. `mlab` is the last executed pair's status; inspect all direction records and window events for the complete history |
 | `report.md` | Start here: UTC collection interval, run mode, protocol counts, target-specific paper results, sanity totals and links |
 | `raw/<measurement-id>.json` | Command arguments, stdout, stderr, duration and exit/cancellation state. `measurement.raw.request.outputFile` links to it. The existing process-output guard is recorded through byte counts and truncation flags when triggered |
 | `journal.jsonl` | Append-only measurements, events, network context and segment open/close records |
@@ -182,7 +185,7 @@ Files go to `build/baseline/<run>/`, which Git ignores. The runner uses owner-on
 | `analysis/records.csv` | One parent measurement per row, linking its session/measurement ID, aggregate JSON pointer, closed segment filename, raw command filename, library/version, scheduling timestamps and outcome |
 | `manifest.json` | Relative file paths, lengths and SHA-256 fingerprints after finalisation; includes `probes.pcap` if requested |
 
-Raw JSON is authoritative. CSVs reuse the existing measurement dictionary and preserve parent/sample identifiers; repeated parent values must not be summed. In combined run CSVs, `recordPath` points into `baseline.json` (for example `/sessions/1/measurements/3/details/samples/0`); the audit for each segment retains pointers relative to that segment's own JSON file. `records.csv` is an index, not a second set of measurements: all its fields are strings except unavailable blanks; timestamps are ISO UTC, IDs match original records, paths are relative to the run directory and `outcome` uses the existing success/failure/interrupted/unavailable classification. Zero remains zero; unavailable values remain blank. Nanosecond timestamps remain decimal strings in the original JSON.
+Raw JSON is authoritative. `run.json` is the configuration/provenance record; `manifest.json` is a file-integrity receipt generated at completion, not a file that controls collection. CSVs reuse the existing measurement dictionary and preserve parent/sample identifiers; repeated parent values must not be summed. In combined run CSVs, `recordPath` points into `baseline.json` (for example `/sessions/1/measurements/3/details/samples/0`); the audit for each segment retains pointers relative to that segment's own JSON file. `records.csv` is an index, not a second set of measurements: all its fields are strings except unavailable blanks; timestamps are ISO UTC, IDs match original records, paths are relative to the run directory and `outcome` uses the existing success/failure/interrupted/unavailable classification. Zero remains zero; unavailable values remain blank. Nanosecond timestamps remain decimal strings in the original JSON.
 
 The runner and comparison refuse nonempty output directories. `run.json` distinguishes `recording`, `complete`, `stopped` and `error`; Ctrl+C stops and finalises retained evidence. A process kill can leave `recording` plus the last active checkpoint and journal. Do not call that a completed run. A missing manifest means finalisation did not finish (historical runs also lack one). Analyse an active checkpoint into a separate folder if needed:
 
@@ -207,8 +210,8 @@ Both sides use the same formulas for median, 95th percentile and successive diff
 | UDP | Median time from send call to JavaScript callback | Median time around ordinary socket calls | **Yes**. A consistent gap points to app and library overhead |
 | TCP | Name lookup, connection, and app overhead | Name lookup and connection | **Mostly**. A cached name on one device changes the value. The baseline also stores the handshake alone, which the app cannot separate |
 | Traceroute | Hops to the destination | Same | **Partly**. Compare hop count and reachability. Labels differ, and routes can differ between devices |
-| Transfers | Bytes over total time | Same | **Yes**, but only one pair an hour, so treat as individual observations |
-| NDT7 | Client bytes down, server-received bytes up | Same | **Partly**. M-Lab may choose a different server, and there is one pair per run |
+| Historical controlled transfers | Bytes over total time | Same | Not scheduled in current trips/reference runs; retained for historical comparisons |
+| NDT7 | Client bytes down, server-received bytes up | Same | **Partly**. Hourly opportunities use separate local frequency histories; M-Lab may choose different servers or refuse a test |
 | Scheduling | Planned against actual start | Same | **Yes**. It shows Android delays |
 
 All baseline probes use IPv4, as did every ICMP target and traceroute in the saved exports checked. Google can resolve to different addresses on each device, so the address is recorded.
@@ -318,6 +321,7 @@ The phone figures come from the saved exports of the two trips in the [21 Novemb
 
 | Check | Result |
 | --- | --- |
+| Current configuration-3 harness, 30 November | 73 offline tests pass; ESM lint passes. Tests include two hourly M-Lab pairs in ninety minutes, exclusive windows, distinct TCP hosts/ports, target-separated medians, raw outputs, private checkpoints and sealed manifests. The local pinned NDT7 v0.10.1 executable was verified without running a speed test; VPN routing was correctly rejected by preflight |
 | Automated baseline tests, 25 November | 44 of 44 pass, including endpoint/exclusion rules, deadlines, paired scope, checkpoint recovery, private outputs, integrity checks and the comparison CLI |
 | Full paired validation checks, 28 November | 47 of 47 pass, including all app test types, one consented M-Lab pair, coordinated-start flags, serialized jobs, labelled shared-load pairs, endpoint safeguards and CSV/manifest output; ESM lint passes |
 | Export and paper-suite regression tests, 25 November | 28 of 28 pass across three suites |

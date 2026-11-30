@@ -914,7 +914,7 @@ export function parseNdt7(stdout) {
 
 export async function ndt7(
   version,
-  { signal, timeoutMs, onUsage, run = exec },
+  { signal, timeoutMs, onUsage, command = 'ndt7-client', run = exec },
 ) {
   const timestamp = new Date().toISOString();
   const stop = new AbortController();
@@ -957,7 +957,7 @@ export async function ndt7(
       }
     }
   };
-  const outcome = await run('ndt7-client', ['-format=json'], {
+  const outcome = await run(command, ['-format=json'], {
     signal: stop.signal,
     timeoutMs,
     onStdout,

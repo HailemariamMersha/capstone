@@ -39,7 +39,7 @@ const root = path.resolve(
   '../..',
 );
 const GOOGLE = SUITE.light.icmpHost;
-const VERSION = 'baseline-4';
+const VERSION = 'baseline-5';
 const HELP = `Usage: npm run baseline:run -- [options]
 
   --duration 1h              how long to run (s, m or h)
@@ -49,10 +49,11 @@ const HELP = `Usage: npm run baseline:run -- [options]
   --paired-suite full|light  full suite on the shared link (default); light preserves the 30 s shift
   --accept-mlab              enable the configured NDT7 windows. Publishes your public IP and results
                              to M-Lab, subject to shared count/spacing guards with no byte cap.
-  --upload-pause 22s         length of the simulated upload gap
+  --upload-pause 22s         simulated gap for historical policies only; current rounds have no fixed pause
   --no-control               skip the extra router and lab-server probes
   --pcap                     also capture probe packets with tcpdump (needs root)
   --probe-url, --udp-host, --udp-port, --env FILE, --out DIR
+  --ndt7-client FILE         explicit CLI path; otherwise use build/validation-tools/bin or PATH
   --allow-vpn                testing only; results are marked not comparable`;
 
 export function duration(text) {
@@ -88,6 +89,33 @@ export const isTunnel = name =>
   /^(utun|tun|tap|ppp|ipsec|wg|gpd|cscotun|tailscale|zt|nordlynx|proton)/i.test(
     name ?? '',
   );
+
+/** Keep the configured destination separate from any address discovered by curl. */
+export function tcpTarget(role = 'primary', suite = SUITE) {
+  const control = role === 'fixed_control';
+  const host = control ? suite.light.control.host : suite.light.tcpHost;
+  const port = control ? suite.light.control.tcpPort : suite.light.tcpPort;
+  const authority = net.isIPv6(host) ? `[${host}]` : host;
+  return { host, port, url: `https://${authority}:${port}` };
+}
+
+export function preflightTargets(settings, suite = SUITE) {
+  const pairedLight = settings.paired && settings.pairedSuite !== 'full';
+  return [
+    ['google', suite.light.icmpHost], // Historical environment key, also used by comparisons.
+    ['tcp_primary', suite.light.tcpHost],
+    ['probe', new URL(settings.probeUrl).hostname],
+    ['udp', settings.udpHost],
+    ...(pairedLight
+      ? []
+      : [
+          ['fixed_control', suite.light.control.host],
+          ...suite.traceroute.targets.map(t => [`trace:${t.id}`, t.host]),
+          ...suite.cdn.targets.map(t => [`cdn:${t.id}`, new URL(t.url).hostname]),
+          ['resolver', `preflight.${suite.resolver.domain}`],
+        ]),
+  ];
+}
 
 /** Explicit scope is saved in every segment; M-Lab still requires publication consent. */
 export function pairingSettings(values) {
@@ -175,6 +203,7 @@ export async function preflight(settings) {
   const pairedLight = settings.paired && settings.pairedSuite !== 'full';
   const problems = [];
   const warnings = [];
+  let ndt7Info = null;
   const versions = {
     ping:
       process.platform === 'darwin'
@@ -204,30 +233,21 @@ export async function preflight(settings) {
       );
   }
   if (settings.mlab) {
-    const r = await tools.exec('ndt7-client', ['-h'], { timeoutMs: 5000 });
+    const command = settings.ndt7Command ?? 'ndt7-client';
+    const r = await tools.exec(command, ['-h'], { timeoutMs: 5000 });
     if (r.spawnError)
       problems.push(
         'ndt7-client is not installed: go install github.com/m-lab/ndt7-client-go/cmd/ndt7-client@v0.10.1',
       );
-    versions.ndt7 = process.env.NDT7_CLIENT_VERSION ?? 'unrecorded';
+    const metadata = r.spawnError ? null : await tools.exec('go', ['version', '-m', command], { timeoutMs: 5000 });
+    const observed = /\bmod\s+github\.com\/m-lab\/ndt7-client-go\s+(v\S+)/.exec(metadata?.stdout ?? '')?.[1];
+    versions.ndt7 = observed ?? process.env.NDT7_CLIENT_VERSION ?? 'unrecorded';
+    ndt7Info = { command, versionSource: observed ? 'go_build_metadata' : process.env.NDT7_CLIENT_VERSION ? 'operator_declared' : 'unrecorded' };
+    if (!r.spawnError && versions.ndt7 === 'unrecorded') warnings.push('NDT7 CLI version could not be read; set NDT7_CLIENT_VERSION to the installed version.');
   }
-  const probeHost = new URL(settings.probeUrl).hostname;
   const targets = {};
   const interfaces = new Set();
-  const requestedTargets = [
-    ['google', GOOGLE],
-    ['probe', probeHost],
-    ['udp', settings.udpHost],
-    ...(pairedLight
-      ? []
-      : PAPER_REGISTRY.traces.map(t => [`trace:${t.id}`, t.host])),
-    ...(pairedLight
-      ? []
-      : PAPER_REGISTRY.cdns.map(t => [`cdn:${t.id}`, new URL(t.url).hostname])),
-    ...(pairedLight
-      ? []
-      : [['resolver', `preflight.${PAPER_REGISTRY.resolverDomain}`]]),
-  ];
+  const requestedTargets = preflightTargets(settings);
   for (const [name, host] of requestedTargets) {
     const address = net.isIP(host)
       ? host
@@ -245,7 +265,7 @@ export async function preflight(settings) {
     // Split tunnels can carry only some targets, so each one is checked.
     if (isTunnel(via))
       (settings.allowVpn ? warnings : problems).push(
-        `A VPN or tunnel (${via}) carries the ${name} target. Turn it off: the app also refuses to measure over a VPN.`,
+        `A VPN or tunnel (${via}) carries the ${name} target. Direct-Wi-Fi validation requires VPN off; --allow-vpn records an explicitly non-comparable route test.`,
       );
   }
   const external = [...interfaces].filter(i => !/^lo/.test(i));
@@ -300,6 +320,7 @@ export async function preflight(settings) {
       release: os.release(),
       node: process.version,
       versions,
+      ndt7: ndt7Info,
       targets,
       interface: external[0] ?? null,
       gateway,
@@ -318,42 +339,43 @@ export async function preflight(settings) {
 // Kept as an export for existing callers and fixtures.
 export { createOutput } from './results.mjs';
 
-export function createRunner(settings, output, versions) {
+export function createRunner(
+  settings,
+  output,
+  versions,
+  { suite = SUITE, toolset = tools } = {},
+) {
   return async (type, { timeoutMs, signal, paperJob }) => {
     const id = output.newId();
     const sessionId = output.sessionId;
     const networkSnapshot = output.snapshot;
     const targetRole =
-      paperJob?.targetId === SUITE.light.control.id
+      paperJob?.targetId === suite.light.control.id
         ? 'fixed_control'
         : 'primary';
     const probe = {
       icmp_burst: () =>
-        tools.icmpBurst(
-          paperJob?.targetId === SUITE.light.control.id
-            ? SUITE.light.control.host
-            : GOOGLE,
+        toolset.icmpBurst(
+          targetRole === 'fixed_control'
+            ? suite.light.control.host
+            : suite.light.icmpHost,
           { signal },
         ),
       udp_echo: () =>
-        tools.udpEcho(settings.udpHost, settings.udpPort, id, { signal }),
+        toolset.udpEcho(settings.udpHost, settings.udpPort, id, { signal }),
       tcp_connect: () =>
-        tools.tcpConnect(`https://${SUITE.light.tcpHost}`, {
+        toolset.tcpConnect(tcpTarget(targetRole, suite).url, {
           signal,
           timeoutMs,
-          fixedAddress:
-            paperJob?.targetId === SUITE.light.control.id
-              ? SUITE.light.control.host
-              : null,
         }),
       traceroute: () =>
         paperJob
-          ? tools.paperTrace(paperJob, { signal })
-          : tools.traceroute(GOOGLE, { signal }),
-      cdn_fetch: () => tools.paperHttp(paperJob, { signal }),
-      dns_resolver: () => tools.paperHttp(paperJob, { signal }),
+          ? toolset.paperTrace(paperJob, { signal })
+          : toolset.traceroute(suite.light.icmpHost, { signal }),
+      cdn_fetch: () => toolset.paperHttp(paperJob, { signal }),
+      dns_resolver: () => toolset.paperHttp(paperJob, { signal }),
       download: () =>
-        tools.transfer(
+        toolset.transfer(
           'download',
           settings.probeUrl,
           PILOT_TRIP_POLICY.downloadBytes,
@@ -361,7 +383,7 @@ export function createRunner(settings, output, versions) {
           { signal, timeoutMs },
         ),
       upload: () =>
-        tools.transfer(
+        toolset.transfer(
           'upload',
           settings.probeUrl,
           PILOT_TRIP_POLICY.uploadBytes,
@@ -388,9 +410,10 @@ export function createRunner(settings, output, versions) {
               timestamp: new Date().toISOString(),
             })),
           };
-        const result = await tools.ndt7(versions.ndt7, {
+        const result = await toolset.ndt7(versions.ndt7, {
           signal,
           timeoutMs,
+          command: settings.ndt7Command ?? 'ndt7-client',
           onUsage: usage => settings.mlabLedger?.observe(id, usage),
         });
         let uncertain = false;
@@ -408,16 +431,16 @@ export function createRunner(settings, output, versions) {
         for (const row of result.pair)
           Object.assign((row.reference ??= {}), {
             runId: id,
-            profile: SUITE.mlab.profile,
+            profile: suite.mlab.profile,
             frequencyLedger: await settings.mlabLedger?.admission(),
             ledgerUncertain: uncertain,
           });
         return result;
       },
-      control_gateway: () => tools.icmpBurst(settings.gateway, { signal }),
-      control_icmp: () => tools.icmpBurst(settings.udpHost, { signal }),
+      control_gateway: () => toolset.icmpBurst(settings.gateway, { signal }),
+      control_icmp: () => toolset.icmpBurst(settings.udpHost, { signal }),
       control_tcp: () =>
-        tools.tcpConnect(settings.probeUrl, { signal, timeoutMs }),
+        toolset.tcpConnect(settings.probeUrl, { signal, timeoutMs }),
     }[type];
     const methods = {
       icmp_burst: 'baseline_ping_burst',
@@ -545,6 +568,7 @@ async function main() {
       'probe-url': { type: 'string' },
       'udp-host': { type: 'string' },
       'udp-port': { type: 'string' },
+      'ndt7-client': { type: 'string' },
       env: {
         type: 'string',
         default: path.join(root, '.env.skymeasure.local'),
@@ -561,6 +585,8 @@ async function main() {
     'SKYMEASURE_UDP_IPV4',
   ]);
   const settings = {
+    ndt7Command: values['ndt7-client'] ?? (existsSync(path.join(root, 'build/validation-tools/bin/ndt7-client'))
+      ? path.join(root, 'build/validation-tools/bin/ndt7-client') : 'ndt7-client'),
     probeUrl: (values['probe-url'] ?? env.SKYMEASURE_PROBE_URL ?? '').replace(
       /\/$/,
       '',
@@ -592,6 +618,11 @@ async function main() {
 
   console.log('Checking network and tools...');
   const { problems, warnings, environment } = await preflight(settings);
+  console.log(
+    `  suite: ${SUITE.suiteVersion}, config ${SUITE.configVersion}; M-Lab ${SUITE.mlab.profile} (${settings.mlab ? 'authorized; count/spacing guarded, no byte cap' : 'not enabled; use --accept-mlab'})`,
+  );
+  console.log(`  bundled suite SHA-256: ${configHash(SUITE)}`);
+  if (settings.mlab) console.log(`  NDT7 CLI: ${environment.versions.ndt7} (${environment.ndt7.versionSource})`);
   for (const text of warnings) console.log(`  warning: ${text}`);
   for (const text of problems) console.log(`  problem: ${text}`);
   if (problems.length) {
@@ -639,7 +670,7 @@ async function main() {
     sharedLoad: validationMode === 'paired_full_shared_load',
     durationMs,
     uploadPauseMs,
-    uploadSimulation: 'pause_only',
+    uploadSimulation: 'none_idle_uploads_not_reproduced',
     controls:
       settings.controls && !paired
         ? Object.keys(CONTROLS).filter(
@@ -664,7 +695,7 @@ async function main() {
         }
       : null,
     icmpHost: GOOGLE,
-    tcpServerUrl: `https://${GOOGLE}`,
+    tcpServerUrl: tcpTarget().url,
     tracerouteHost: GOOGLE,
     suiteConfig: resolveSuite({
       probeUrl: settings.probeUrl,
@@ -734,6 +765,7 @@ async function main() {
       '--',
       'scripts/baseline',
       'src/trips',
+      'src/config',
       'src/measurements',
       'src/export',
       'scripts/measurements',
