@@ -73,12 +73,29 @@ the new policy applies to future trips only.
 
 ## Physical and hosting status
 
-The authorized Samsung Galaxy A34 was idle before installation preparation.
-APK packaging, updated disclosure review, physical hourly-window collection
-and dashboard hosting promotion are tracked separately from the automated
-results above. They must be recorded here after observation, not inferred from
-a successful build. No new live M-Lab test has yet been started under the
-renewed disclosure at this checkpoint.
+The usual dashboard URL, `https://capstone-backend-henna.vercel.app`, was
+updated through a non-forced fast-forward of its deployment branch. Vercel
+reported success; the served measurement guide contains the configuration-3
+hourly policy. The source pull request was merged. No hosting/account secrets
+were changed.
+
+The authorized Samsung Galaxy A34 was idle before an in-place APK update.
+Installation succeeded without clearing app data; Android reports 1.4.1/code
+17, and the app opened at the renewed disclosure. The user reviewed and
+accepted it and authorized a ninety-minute ground test. A synthetic TEST141
+trip started at 12:59:24 UTC / 16:59:24 Dubai time through the normal detector,
+with TEST Etisalat provenance. Collection and its foreground service were
+observed. Final Stop is planned for about 18:29 Dubai time. Completed hourly
+windows and final reconciliation remain pending at this checkpoint; starting
+the trip is not a completed physical validation.
+
+The private ARM64 artifact is `build/pilot/1.4.1/SkyMeasure-pilot-arm64.apk`,
+built from clean source `951192b3fe7dd66110f30964e1002ed0a5db2a19`.
+Its SHA-256 is
+`e4da012edef02a0fbfa2ffd44607ebf7b302de3cdee5c2149012bef09f43023e`.
+APK v2 signature and the actual packaged public configuration, suite hash and
+test registry verified. It is development-signed for private piloting. Private
+phone receipts and original evidence stay under ignored `build/` paths.
 
 Real-flight ASN admission accuracy, matched packet-level RTT validation,
 captive-Wi-Fi routing, unplugged endurance and the full Android lifecycle
