@@ -6,6 +6,7 @@ import { secureStorage } from '../src/auth/client';
 import {
   requireMlabConsent,
   runTripMlab,
+  skipTripMlab,
   MLAB_CONSENT,
 } from '../src/reference/tripMlab';
 const native = { run: jest.fn(), cancel: jest.fn() };
@@ -52,7 +53,7 @@ test('previous consent and missing consent cannot arm automatic publication', as
   (secureStorage.getItem as jest.Mock).mockResolvedValue(null);
   await expect(requireMlabConsent('a')).rejects.toThrow('updated');
   (secureStorage.getItem as jest.Mock).mockResolvedValue(
-    JSON.stringify({ consentVersion: 'skymeasure-paper-core-2026-11-25' }),
+    JSON.stringify({ consentVersion: 'skymeasure-paper-core-2026-11-29' }),
   );
   await requireMlabConsent('a');
   expect(secureStorage.getItem).toHaveBeenLastCalledWith('profile.a');
@@ -222,4 +223,67 @@ test('uncapped pilot preserves large counters and null byte thresholds', async (
   });
   expect(rows[1].value).toBe(4400);
   expect(store.addEvent.mock.calls[0][2].reservationBytes).toBeNull();
+});
+
+test('native direction timestamps and UUID are promoted while a partial client rate retains its source and denominator', async () => {
+  const start = Date.now() - 5000,
+    end = start + 2000;
+  const uuid = '00000000-0000-4000-8000-000000000001';
+  native.run.mockResolvedValue(
+    reply([
+      result('download', {
+        startedAtMs: start,
+        endedAtMs: end,
+        measurementUuid: uuid,
+        reason: 'data_threshold',
+        cleanClose: false,
+      }),
+      result('upload'),
+    ]),
+  );
+  const rows = await runTripMlab(
+    store,
+    'segment',
+    MLAB_CONSENT,
+    'wifi',
+    snapshot,
+    new AbortController().signal,
+    start - 1000,
+  );
+  expect(rows[0]).toMatchObject({
+    value: null,
+    errorType: 'cancelled',
+    reference: {
+      measurementUuid: uuid,
+      observedPartialMbps: 8,
+      observedPartialSource: 'client',
+      observedPartialBytes: 2000000,
+      observedPartialElapsedSeconds: 2,
+    },
+    scheduling: {
+      startedAt: new Date(start).toISOString(),
+      callbackAt: new Date(end).toISOString(),
+      latenessMs: 1000,
+    },
+  });
+});
+
+test('pre-dispatch quota refusals remain skipped opportunities without starting native traffic', async () => {
+  await skipTripMlab(
+    store,
+    'segment',
+    Date.now(),
+    'spread4',
+    'QUOTA_BYTES',
+    snapshot,
+  );
+  expect(native.run).not.toHaveBeenCalled();
+  expect(store.finishAttempt.mock.calls).toHaveLength(2);
+  expect(store.finishAttempt.mock.calls[0][0]).toMatchObject({
+    value: null,
+    success: false,
+    errorType: 'skipped',
+    durationMs: 0,
+    raw: { source: 'admission_policy', request: { reason: 'QUOTA_BYTES' } },
+  });
 });

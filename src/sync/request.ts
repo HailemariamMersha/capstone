@@ -8,6 +8,7 @@ import {
 } from '../trips/model';
 import {
   jsonBody,
+  fingerprint,
   syncVersion,
   uploadKey,
   type ApiResponseObservation,
@@ -76,6 +77,39 @@ export function createUploadRequest(
         ? 'trip_receipt'
         : 'trip_manifest'
       : path.split('/').pop();
+    const localRequestId = reservationId;
+    const prior = (await store.getUploadState?.(
+      owner,
+      uploadKey('active-request'),
+    )) as Record<string, unknown> | null;
+    if (prior?.state === 'prepared')
+      await store.appendUploadDiagnostic?.(owner, {
+        ...prior,
+        localRequestId: prior.id,
+        state: 'interrupted',
+        uncertain: true,
+        outcome: 'pending_retry',
+        reason: 'process_interrupted',
+        endedAt: new Date().toISOString(),
+      });
+    const sessionId = /^\/sessions\/([a-zA-Z0-9_-]+)\//.exec(path)?.[1] ?? null;
+    const tripId =
+      /^\/trips\/([a-zA-Z0-9_-]+)/.exec(path)?.[1] ?? trip?.id ?? null;
+    // Payment identifiers are deliberately absent even as brute-forceable hashes
+    // from operational events that ordinary researchers can export.
+    const bodyHash =
+      body === undefined || stage === 'payment' ? null : fingerprint(body);
+    await store.saveUploadState?.(owner, uploadKey('active-request'), {
+      id: localRequestId,
+      stage,
+      state: 'prepared',
+      preparedAt: new Date().toISOString(),
+      sessionId,
+      tripId,
+      requestBytes: encoded.bytes,
+      decodedRequestBytes: encoded.decodedBytes,
+      bodyHash,
+    });
     const started = Date.now();
     const apiStarted = performance.now();
     let apiFinished = apiStarted;
@@ -148,6 +182,12 @@ export function createUploadRequest(
           );
       }
       const entry = {
+        localRequestId,
+        sessionId,
+        tripId,
+        bodyHash,
+        dispatched,
+        uncertain: dispatched && !response,
         stage,
         outcome: failure ? 'pending_retry' : 'received_response',
         startedAt: new Date(started).toISOString(),
@@ -170,6 +210,10 @@ export function createUploadRequest(
             : 'request_failed'
           : undefined,
       };
+      await store.saveUploadState?.(owner, uploadKey('active-request'), {
+        ...entry,
+        state: 'settled',
+      });
       await store.appendUploadDiagnostic?.(owner, entry);
       await options.observe?.(entry);
     }

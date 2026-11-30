@@ -1,5 +1,8 @@
 /** Nullable context is intentional: network/location permissions must not block probes. */
 export interface NetworkSnapshot {
+  vpnPresent?: boolean;
+  routeMode?: 'direct_wifi' | 'vpn_over_wifi';
+  physicalWifiHandle?: string | null;
   flightEvidence?: import('../trips/model').Evidence;
   popCode?: string | null;
   reverseDns?: string | null;

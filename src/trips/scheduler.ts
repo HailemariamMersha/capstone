@@ -1,30 +1,17 @@
+import { SUITE } from '../config/suite.ts';
 import type { ProbeType } from '../measurements/types';
 
-export const COLLECTOR_POLICY = {
-  version: 'collector-scheduler-2026-11-23',
-  toleranceMs: 1000,
-  gapMs: 90000,
-  timingGapToleranceMs: 2000,
-  identityTimeoutMs: 10000,
-  identityRetryMs: 15000,
-  identityRefreshMs: 60000,
-  identityFreshMs: 120000,
-  heavySpacingMs: 60000,
-  uploadPauseMs: 25000,
-  boundaryGraceMs: 10000,
-} as const;
+export const COLLECTOR_POLICY = SUITE.collector;
 export const INTERVALS = {
-  icmp_burst: 60000,
-  udp_echo: 60000,
-  tcp_connect: 60000,
-  traceroute: 900000,
+  icmp_burst: SUITE.light.intervalMs,
+  udp_echo: SUITE.light.intervalMs,
+  tcp_connect: SUITE.light.intervalMs,
+  traceroute: SUITE.round.intervalMs,
 } as const;
 export type ScheduledProbe = keyof typeof INTERVALS;
 const offsets: Record<ScheduledProbe, number> = {
-  icmp_burst: 1000,
-  udp_echo: 10000,
-  tcp_connect: 20000,
-  traceroute: 60000,
+  ...SUITE.light.offsetsMs,
+  traceroute: SUITE.traceroute.firstOffsetMs,
 };
 export function advance(due: number, now: number, interval: number) {
   return due + Math.max(1, Math.floor((now - due) / interval) + 1) * interval;

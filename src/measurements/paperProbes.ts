@@ -1,3 +1,5 @@
+import { parseCache } from './cache';
+import { SUITE } from '../config/suite';
 import { NativeModules } from 'react-native';
 import type { Measurement, ProbeErrorType } from './types';
 import { runTraceroute } from './traceroute';
@@ -154,7 +156,12 @@ export async function runPaperProbe(
       if (signal.aborted) throw new Error('Cancelled');
       const measured = await runTraceroute(
         attempt,
-        { ...config, tracerouteHost: address, tracerouteMaxHops: 20 },
+        {
+          ...config,
+          tracerouteHost: address,
+          tracerouteMaxHops: SUITE.traceroute.maxHops,
+          tracerouteProtocol: trace.protocol,
+        },
         signal,
       );
       return {
@@ -197,14 +204,8 @@ export async function runPaperProbe(
     signal.removeEventListener('abort', abort);
   }
   const headers = result.headers ?? {};
-  const edgeCodes = [
-    ...new Set(
-      [
-        headers['cf-ray']?.match(/-([A-Z]{3})$/)?.[1],
-        ...((headers['x-served-by'] ?? '').match(/\b[A-Z]{3}\b/g) ?? []),
-      ].filter((s): s is string => !!s),
-    ),
-  ];
+  const cache = parseCache(headers);
+  const edgeCodes = cache.edgeCodes;
   const durationMs = number(result.totalMs) ?? performance.now() - start;
   const success = result.reason === 'complete';
   return {
@@ -252,14 +253,16 @@ export async function runPaperProbe(
             httpVersion: result.httpVersion ?? null,
             headers,
             edgeCodes,
+            cache,
             ...(job.type === 'dns_resolver'
               ? {
                   configuredDnsServers: result.configuredDnsServers,
                   observedResolverIp: result.observedResolverIp ?? null,
                   resolverStatus: result.resolverStatus ?? null,
-                  resolverUnavailableReason:
-                    result.resolverUnavailableReason ??
-                    'endpoint_did_not_report_resolver_ip',
+                  resolverUnavailableReason: result.observedResolverIp
+                    ? null
+                    : result.resolverUnavailableReason ??
+                      'endpoint_did_not_report_resolver_ip',
                   privateDnsActive: result.privateDnsActive ?? null,
                 }
               : {}),

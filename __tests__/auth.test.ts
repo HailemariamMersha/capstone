@@ -35,18 +35,21 @@ jest.mock('react-native-keychain', () => ({
     mockValues.delete(service),
   ),
 }));
-jest.mock('@supabase/supabase-js', () => ({
-  processLock: jest.fn(),
-  createClient: jest.fn(() => ({
-    auth: {
-      exchangeCodeForSession: jest.fn().mockResolvedValue({ error: null }),
-      getSession: jest.fn(),
-      signInAnonymously: jest.fn(),
-      refreshSession: jest.fn(),
-      signInWithOAuth: jest.fn(),
-    },
-  })),
-}));
+jest.mock('@supabase/supabase-js', () => {
+  const factory: any = jest.fn((_url, _key, options) => {
+    factory.transport = options.global.fetch;
+    return {
+      auth: {
+        exchangeCodeForSession: jest.fn().mockResolvedValue({ error: null }),
+        getSession: jest.fn(),
+        signInAnonymously: jest.fn(),
+        refreshSession: jest.fn(),
+        signInWithOAuth: jest.fn(),
+      },
+    };
+  });
+  return { processLock: jest.fn(), createClient: factory };
+});
 jest.mock('react-native-inappbrowser-reborn', () => ({
   InAppBrowser: { openAuth: jest.fn() },
 }));
@@ -326,4 +329,63 @@ test('an already cancelled upload does not refresh credentials or send a request
   expect(auth.auth.getSession).not.toHaveBeenCalled();
   expect(auth.auth.refreshSession).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+test('credential backoff retains cancellation cleanup without sending a late refresh during probes', async () => {
+  jest.useFakeTimers();
+  const sdkFetch = require('@supabase/supabase-js').createClient.transport;
+  (auth.auth.getSession as jest.Mock).mockResolvedValue({
+    data: { session: { user: { id: 'a' }, expires_at: 1 } },
+  });
+  let cleaning = false;
+  globalThis.fetch = jest.fn(
+    (_url, options) =>
+      new Promise((_resolve, reject) => {
+        options!.signal!.addEventListener('abort', () => {
+          cleaning = true;
+          setTimeout(() => {
+            cleaning = false;
+            reject(new Error('native cleanup complete'));
+          }, 50);
+        });
+      }),
+  ) as any;
+  (auth.auth.refreshSession as jest.Mock).mockImplementation(async () => {
+    try {
+      await sdkFetch('https://test.supabase.co/auth/v1/token', {
+        method: 'POST',
+        body: '{}',
+      });
+    } catch {
+      await new Promise<void>(resolve => setTimeout(resolve, 20000));
+      await expect(
+        sdkFetch('https://test.supabase.co/auth/v1/token', {
+          method: 'POST',
+          body: '{}',
+        }),
+      ).rejects.toThrow('before dispatch');
+    }
+    return { data: { session: null }, error: new Error('retry later') };
+  });
+  const parent = new AbortController();
+  let settled = false;
+  const work = api(
+    '/sessions/s/records',
+    { method: 'POST', signal: parent.signal },
+    'a',
+  ).finally(() => {
+    settled = true;
+  });
+  const rejected = expect(work).rejects.toThrow('opportunity ended');
+  await jest.advanceTimersByTimeAsync(1000);
+  parent.abort();
+  await jest.advanceTimersByTimeAsync(1);
+  expect(cleaning).toBe(true);
+  expect(settled).toBe(false);
+  await jest.advanceTimersByTimeAsync(50);
+  await rejected;
+  expect(cleaning).toBe(false);
+  await jest.advanceTimersByTimeAsync(21000);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  jest.useRealTimers();
 });

@@ -137,3 +137,43 @@ test('allowance exhaustion defers before sending and response rate limits are du
   );
   expect(f.trip.used.uploads).toBe(jsonBody({}, true).bytes + 43);
 });
+
+test('a prepared request surviving process death is retained as uncertain before another request is dispatched', async () => {
+  const f = fixture();
+  f.store.getUploadState = async (_owner: string, key: string) =>
+    key.includes('active-request')
+      ? { id: 'orphan', state: 'prepared', stage: 'records', requestBytes: 22 }
+      : 2;
+  (api as jest.Mock).mockImplementation(
+    async (_path, _options, _owner, observe) => {
+      observe.dispatched();
+      observe.response(meta);
+      return {};
+    },
+  );
+  await f.request('/sessions/s/records', {}, 'owner');
+  expect(f.journal[0]).toMatchObject({
+    localRequestId: 'orphan',
+    uncertain: true,
+    reason: 'process_interrupted',
+  });
+  expect(f.journal[1]).toMatchObject({
+    sessionId: 's',
+    bodyHash: expect.any(String),
+    serverTiming: meta.serverTiming,
+  });
+});
+
+test('payment diagnostics do not publish a dictionary-guessable NetID hash', async () => {
+  const f = fixture();
+  (api as jest.Mock).mockImplementation(
+    async (_path, _options, _owner, observe) => {
+      observe.dispatched();
+      observe.response(meta);
+      return {};
+    },
+  );
+  await f.request('/trips/t/payment', { netId: 'test123' }, 'owner', 'PUT');
+  expect(f.journal[0]).toMatchObject({ stage: 'payment', bodyHash: null });
+  expect(JSON.stringify(f.journal)).not.toContain('test123');
+});

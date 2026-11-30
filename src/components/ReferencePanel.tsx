@@ -155,7 +155,7 @@ export default function ReferencePanel({
         await finish('cancelled');
         return;
       }
-      setSource({ html: referenceHtml(run.id) });
+      setSource({ html: referenceHtml(run.id, run.byteThreshold) });
       timer.current = setTimeout(() => finishRef.current('timeout'), 50000);
     } catch (error) {
       working.current = false;

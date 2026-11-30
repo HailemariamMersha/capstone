@@ -1,3 +1,4 @@
+import { SUITE } from '../config/suite';
 import { NativeModules, Platform } from 'react-native';
 import type {
   Measurement,
@@ -8,8 +9,8 @@ import type {
 import type { MeasurementConfig } from '../sessions/types';
 
 export const TRACE_VERSION = '1.0.0-rc.3';
-export const TRACE_MAX_HOPS = 20;
-export const TRACE_PROBES_PER_HOP = 3;
+export const TRACE_MAX_HOPS = SUITE.traceroute.maxHops;
+export const TRACE_PROBES_PER_HOP = SUITE.traceroute.probesPerHop;
 export interface TraceResponse {
   runId: string;
   reason: 'complete' | 'timeout' | 'cancelled' | 'network' | 'unsupported';
@@ -17,6 +18,16 @@ export interface TraceResponse {
   samples: TraceSample[];
 }
 export interface TraceAdapter {
+  traceWithOptions?(
+    runId: string,
+    host: string,
+    maxHops: number,
+    probesPerHop: number,
+    protocol: string,
+    timeoutMs: number,
+    deadlineMs: number,
+    probeBytes: number,
+  ): Promise<TraceResponse>;
   trace(
     id: string,
     host: string,
@@ -71,7 +82,7 @@ export function validateTraceResponse(
         (!Number.isFinite(sample.rttMs) || sample.rttMs < 0)) ||
       !Number.isInteger(sample.probeBytes) ||
       sample.probeBytes < 0 ||
-      sample.probeBytes > 32 ||
+      sample.probeBytes > SUITE.traceroute.probeBytes ||
       !Number.isInteger(sample.overheadBytes) ||
       sample.overheadBytes < 0 ||
       sample.overheadBytes > 256
@@ -92,6 +103,7 @@ export async function runTraceroute(
   const started = performance.now();
   const host = config.tracerouteHost!;
   const maxHops = config.tracerouteMaxHops ?? TRACE_MAX_HOPS;
+  const protocol = config.tracerouteProtocol ?? 'udp';
   const raw: RawProbeOutput = {
     library: 'icmpenguin',
     version: TRACE_VERSION,
@@ -100,12 +112,12 @@ export async function runTraceroute(
       host,
       maxHops,
       probesPerHop: TRACE_PROBES_PER_HOP,
-      protocol: 'udp',
+      protocol,
       portStart: 33434,
       portStrategy: 'sequential',
-      probeBytes: 32,
-      timeoutPerProbeMs: 1000,
-      deadlineMs: 45000,
+      probeBytes: SUITE.traceroute.probeBytes,
+      timeoutPerProbeMs: SUITE.traceroute.perProbeTimeoutMs,
+      deadlineMs: SUITE.traceroute.deadlineMs,
     },
     callbacks: [],
     unavailable: [
@@ -127,12 +139,18 @@ export async function runTraceroute(
       throw new Error('Traceroute is not available on this platform build.');
     }
     // Start synchronously before registering cancellation so the native run ID exists first.
-    const pending = adapter.trace(
-      attempt.id,
-      host,
-      maxHops,
-      TRACE_PROBES_PER_HOP,
-    );
+    const pending = adapter.traceWithOptions
+      ? adapter.traceWithOptions(
+          attempt.id,
+          host,
+          maxHops,
+          SUITE.traceroute.probesPerHop,
+          protocol,
+          SUITE.traceroute.perProbeTimeoutMs,
+          SUITE.traceroute.deadlineMs,
+          SUITE.traceroute.probeBytes,
+        )
+      : adapter.trace(attempt.id, host, maxHops, TRACE_PROBES_PER_HOP);
     signal.addEventListener('abort', cancel);
     if (signal.aborted) {
       cancel();
@@ -187,19 +205,19 @@ export async function runTraceroute(
     value: !errorType ? reachedHop : null,
     unit: 'hops',
     transferredBytes: null,
-    method: 'udp_traceroute_icmpenguin',
+    method: `${protocol}_traceroute_icmpenguin`,
     raw,
     targetHost: host,
     probeServer: host,
     route: {
       library: 'icmpenguin',
       version: TRACE_VERSION,
-      protocol: 'udp',
+      protocol,
       maxHops,
       probesPerHop: TRACE_PROBES_PER_HOP,
-      probeBytes: 32,
-      timeoutPerProbeMs: 1000,
-      deadlineMs: 45000,
+      probeBytes: SUITE.traceroute.probeBytes,
+      timeoutPerProbeMs: SUITE.traceroute.perProbeTimeoutMs,
+      deadlineMs: SUITE.traceroute.deadlineMs,
       reached,
       reachedHop,
       complete: response?.reason === 'complete',

@@ -1,80 +1,32 @@
-/** Shared by the phone, generated Android asset and independent baseline. */
-export const PAPER_SUITE_VERSION = 'paper-core-v1';
-export const PAPER_POLICY_VERSION = 'flight-paper-core-2026-11-25';
-export const PAPER_CONSENT_VERSION = 'skymeasure-paper-core-2026-11-25';
-export const PAPER_INTERVAL_MS = 900000;
-export const PAPER_MAX_LATENESS_MS = 90000;
-export const PAPER_CDN_LIMIT = 512 * 1024;
-export const PAPER_DNS_LIMIT = 16 * 1024;
-export const PAPER_CDN_TIMEOUT_MS = 90000;
-export const PAPER_DNS_TIMEOUT_MS = 20000;
-export const PAPER_BODY_SHA256 =
-  'ff1523fb7389539c84c65aba19260648793bb4f5e29329d2ee8804bc37a3fe6e';
+import { SUITE } from '../config/suite.ts';
+/** One validated configuration feeds phone, Android assets and reference harness. */
+export const PAPER_SUITE_VERSION = SUITE.suiteVersion;
+export const PAPER_POLICY_VERSION = SUITE.policyVersion;
+export const PAPER_CONSENT_VERSION = SUITE.consentVersion;
+export const PAPER_INTERVAL_MS = SUITE.round.intervalMs;
+export const PAPER_MAX_LATENESS_MS = SUITE.round.maxLatenessMs;
+export const PAPER_CDN_LIMIT = SUITE.cdn.limitBytes;
+export const PAPER_DNS_LIMIT = SUITE.resolver.limitBytes;
+export const PAPER_CDN_TIMEOUT_MS = SUITE.cdn.timeoutMs;
+export const PAPER_DNS_TIMEOUT_MS = SUITE.resolver.timeoutMs;
+export const PAPER_BODY_SHA256 = SUITE.cdn.content.sha256;
 export const PAPER_REGISTRY = {
   version: PAPER_SUITE_VERSION,
-  traces: [
-    {
-      id: 'fixed_ip_control',
-      label: 'Fixed IP control',
-      host: '142.250.190.238',
-      mode: 'literal',
-    },
-    {
-      id: 'google_domain',
-      label: 'Google website',
-      host: 'google.com',
-      mode: 'hostname',
-    },
-    {
-      id: 'facebook_domain',
-      label: 'Facebook website',
-      host: 'facebook.com',
-      mode: 'hostname',
-    },
-    {
-      id: 'cloudflare_dns',
-      label: 'Cloudflare DNS address',
-      host: '1.1.1.1',
-      mode: 'literal',
-    },
-    {
-      id: 'google_dns',
-      label: 'Google DNS address',
-      host: '8.8.8.8',
-      mode: 'literal',
-    },
-  ],
-  cdns: [
-    {
-      id: 'google',
-      label: 'Google CDN',
-      url: 'https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js',
-    },
-    {
-      id: 'cloudflare',
-      label: 'Cloudflare CDN',
-      url: 'https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js',
-    },
-    {
-      id: 'microsoft',
-      label: 'Microsoft Ajax',
-      url: 'https://ajax.aspnetcdn.com/ajax/jQuery/jquery-3.6.0.min.js',
-    },
-    {
-      id: 'jsdelivr',
-      label: 'jsDelivr',
-      url: 'https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js',
-    },
-    {
-      id: 'jquery',
-      label: 'jQuery CDN',
-      url: 'https://code.jquery.com/jquery-3.6.0.min.js',
-    },
-  ],
-  content: { version: 'jquery-3.6.0', bytes: 89501, sha256: PAPER_BODY_SHA256 },
-  resolverDomain: 'test.nextdns.io',
-} as const;
-export type PaperJobType = 'traceroute' | 'cdn_fetch' | 'dns_resolver';
+  traces: SUITE.traceroute.targets.map(t => ({
+    ...t,
+    mode: t.mode as 'literal' | 'hostname',
+    protocol: t.protocol as 'icmp' | 'udp',
+  })),
+  cdns: SUITE.cdn.targets,
+  content: SUITE.cdn.content,
+  resolverDomain: SUITE.resolver.domain,
+};
+export type PaperJobType =
+  | 'traceroute'
+  | 'cdn_fetch'
+  | 'dns_resolver'
+  | 'icmp_burst'
+  | 'tcp_connect';
 export interface PaperJob {
   key: string;
   type: PaperJobType;
@@ -109,12 +61,39 @@ export function paperJobs(anchorAt: number, round: number): PaperJob[] {
   const rotate = <T>(items: readonly T[]) =>
     items.map((_, i) => items[(i + round) % items.length]);
   return [
-    job('dns_resolver', 'nextdns', 30000, PAPER_DNS_TIMEOUT_MS),
+    job(
+      'dns_resolver',
+      'nextdns',
+      SUITE.resolver.offsetMs,
+      PAPER_DNS_TIMEOUT_MS,
+    ),
     ...rotate(PAPER_REGISTRY.traces).map((t, i) =>
-      job('traceroute', t.id, 60000 + i * 120000, 45000),
+      job(
+        'traceroute',
+        t.id,
+        SUITE.traceroute.firstOffsetMs + i * SUITE.traceroute.spacingMs,
+        SUITE.traceroute.deadlineMs,
+      ),
     ),
     ...rotate(PAPER_REGISTRY.cdns).map((t, i) =>
-      job('cdn_fetch', t.id, 240000 + i * 120000, PAPER_CDN_TIMEOUT_MS),
+      job(
+        'cdn_fetch',
+        t.id,
+        SUITE.cdn.firstOffsetMs + i * SUITE.cdn.spacingMs,
+        PAPER_CDN_TIMEOUT_MS,
+      ),
+    ),
+    job(
+      'icmp_burst',
+      SUITE.light.control.id,
+      SUITE.light.control.offsetMs,
+      SUITE.light.deadlineMs.icmp_burst,
+    ),
+    job(
+      'tcp_connect',
+      SUITE.light.control.id,
+      SUITE.light.control.offsetMs,
+      SUITE.light.deadlineMs.tcp_connect,
     ),
   ];
 }
@@ -151,7 +130,8 @@ export function readyPaperJobs(state: PaperSchedule, now: number) {
     if (now > job.scheduledAt + PAPER_MAX_LATENESS_MS) {
       state.completed.push(job.key);
       skip(job);
-    } else if (job.scheduledAt <= now + 1000) ready.push(job);
+    } else if (job.scheduledAt <= now + SUITE.collector.toleranceMs)
+      ready.push(job);
   }
   return {
     ready: ready.sort((a, b) => a.scheduledAt - b.scheduledAt),

@@ -1,3 +1,4 @@
+import { SUITE } from '../config/suite.ts';
 import {
   PAPER_POLICY_VERSION,
   type PaperSchedule,
@@ -6,13 +7,13 @@ import {
 export const TRIP_POLICY = {
   version: 'flight-mlab-2026-11-02',
   evaluateMs: 30000,
-  uploadMs: 900000,
-  maximumMs: 86400000,
+  uploadMs: SUITE.storage.chunkMs,
+  maximumMs: SUITE.allowances.maximumTripMs,
   disconnectMs: 600000,
   landingMs: 300000,
   transferBytes: 260 * 1048576,
-  diagnosticBytes: 20 * 1048576,
-  liveUploadBytes: 20 * 1048576,
+  diagnosticBytes: SUITE.allowances.diagnosticBytes,
+  liveUploadBytes: SUITE.allowances.liveUploadBytes,
   downloadBytes: 5000000,
   uploadBytes: 1000000,
   altitudeM: 3048,
@@ -36,13 +37,14 @@ export const PAPER_TRIP_POLICY = {
   version: PAPER_POLICY_VERSION,
 } as const;
 export const isPaperPolicy = (version: string) =>
-  version === PAPER_POLICY_VERSION;
+  version === PAPER_POLICY_VERSION ||
+  version === 'flight-paper-core-2026-11-25';
 export const uncappedMlab = (version: string) =>
   isHourlyPilot(version) || isPaperPolicy(version);
 export const DETECTOR_POLICY = {
   version: 'asn-only-v1',
   confirmationMs: 30000,
-  identityFreshMs: 120000,
+  identityFreshMs: SUITE.collector.identityFreshMs,
 } as const;
 // Historical confidence labels remain readable; new qualification uses ASN only.
 export type Confidence =
@@ -112,7 +114,11 @@ export interface Evidence {
   gpsDetails: GpsEvidence | null;
 }
 export interface Trip {
-  measurementSuiteVersion?: 'paper-core-v1';
+  measurementSuiteVersion?: string;
+  suiteConfig?: import('../config/suite').EffectiveSuite;
+  configHash?: string;
+  configVersion?: number;
+  roundPlan?: import('./roundPlan').RoundPlan;
   paperSchedule?: PaperSchedule;
   pilotTestAsnsEnabled?: boolean;
   /** Local-only uncertain CDN body reservations; never in the trip manifest. */

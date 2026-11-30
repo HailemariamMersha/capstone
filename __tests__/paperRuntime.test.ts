@@ -24,6 +24,8 @@ jest.mock('../src/measurements/paperProbes', () => ({
 }));
 jest.mock('../src/reference/tripMlab', () => ({
   requireMlabConsent: jest.fn(async () => {}),
+  mlabAdmission: jest.fn(async () => ({ allowed: true, reason: 'eligible' })),
+  skipTripMlab: jest.fn(async () => {}),
   runTripMlab: jest.fn(async () => [
     { type: 'ndt7_download', success: true },
     { type: 'ndt7_upload', success: true },
@@ -153,6 +155,10 @@ beforeEach(() => {
       { type: 'ndt7_download', success: true },
       { type: 'ndt7_upload', success: true },
     ]);
+  require('../src/reference/tripMlab').mlabAdmission.mockResolvedValue({
+    allowed: true,
+    reason: 'eligible',
+  });
   Object.defineProperty(globalThis, 'crypto', {
     configurable: true,
     value: { getRandomValues: (b: Uint8Array) => b.fill(10) },
@@ -209,7 +215,7 @@ test('new trips execute five independent targets and five CDN providers per comp
     mockSessions.every(
       s =>
         s.config.httpEnabled === false &&
-        s.config.measurementSuiteVersion === 'paper-core-v1' &&
+        s.config.measurementSuiteVersion === 'paper-core-v2' &&
         !s.config.transferSchedule,
     ),
   ).toBe(true);
@@ -228,6 +234,7 @@ test('Stop retains partial CDN bytes and settles its reservation without treatin
     async (attempt: any, _c: any, job: any, _h: any, signal: AbortSignal) => {
       if (job.type !== 'cdn_fetch')
         return { ...attempt, success: true, durationMs: 0 };
+      const attemptStarted = Date.now();
       return new Promise(resolve =>
         signal.addEventListener(
           'abort',
@@ -237,7 +244,7 @@ test('Stop retains partial CDN bytes and settles its reservation without treatin
               type: 'cdn_fetch',
               success: false,
               errorType: 'cancelled',
-              durationMs: 30000,
+              durationMs: Date.now() - attemptStarted,
               value: null,
               paper: { bodyBytes: 128 },
               raw: {
@@ -257,7 +264,7 @@ test('Stop retains partial CDN bytes and settles its reservation without treatin
     text: async () => JSON.stringify({ asn: 14593 }),
   })) as any;
   await startTrip('owner', {});
-  await jest.advanceTimersByTimeAsync(5 * 60000);
+  await jest.advanceTimersByTimeAsync(3.5 * 60000);
   await stopTrip();
   expect(currentTrip()!.used.transfers).toBe(128);
   expect(currentTrip()!.contentReservations).toEqual({});
@@ -269,4 +276,71 @@ test('Stop retains partial CDN bytes and settles its reservation without treatin
         c[0].interruptionReason === 'participant_stop',
     ),
   ).toBe(true);
+});
+
+test('closed chunks upload in bounded idle steps during collection, outside admitted M-Lab windows', async () => {
+  globalThis.fetch = jest.fn(async () => ({
+    ok: true,
+    headers: { get: () => '1' },
+    text: async () => JSON.stringify({ asn: 14593 }),
+  })) as any;
+  const { uploadTrip } = require('../src/trips/sync');
+  const steps: number[] = [];
+  uploadTrip.mockImplementation(
+    async (
+      _trip: unknown,
+      live: boolean,
+      _wifi: unknown,
+      _persist: unknown,
+      _observe: unknown,
+      options: any,
+    ) => {
+      if (live) {
+        steps.push(Date.now());
+        expect(options.maxRequests).toBe(1);
+        expect(options.deadline - Date.now()).toBeLessThanOrEqual(15000);
+      }
+    },
+  );
+  await startTrip('owner', {});
+  await jest.advanceTimersByTimeAsync(33 * 60000);
+  expect(steps.length).toBeGreaterThan(0);
+  const admission: any = mockEvents.find(
+    (e: any) => e[1] === 'round_window_admission',
+  );
+  const window = admission[2].window;
+  expect(steps.every(t => t < window.startAt || t >= window.endAt)).toBe(true);
+  expect(mockEvents.some((e: any) => e[1] === 'upload_pause')).toBe(false);
+  uploadTrip.mockResolvedValue(undefined);
+});
+
+test('quota refusal records a skipped pair and does not suppress ordinary light opportunities', async () => {
+  globalThis.fetch = jest.fn(async () => ({
+    ok: true,
+    headers: { get: () => '1' },
+    text: async () => JSON.stringify({ asn: 14593 }),
+  })) as any;
+  const mlab = require('../src/reference/tripMlab');
+  mlab.mlabAdmission.mockResolvedValue({
+    allowed: false,
+    reason: 'QUOTA_BYTES',
+  });
+  await startTrip('owner', {});
+  await jest.advanceTimersByTimeAsync(16 * 60000);
+  expect(mlab.runTripMlab).not.toHaveBeenCalled();
+  expect(mlab.skipTripMlab).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.any(String),
+    expect.any(Number),
+    'spread4',
+    'QUOTA_BYTES',
+    expect.anything(),
+  );
+  expect(mockEvents.some((e: any) => e[1] === 'round_window_started')).toBe(
+    false,
+  );
+  const admission: any = mockEvents.find(
+    (e: any) => e[1] === 'round_window_admission',
+  );
+  expect(admission[2].window).toMatchObject({ admitted: false, excluded: {} });
 });

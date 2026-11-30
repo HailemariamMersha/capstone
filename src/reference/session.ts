@@ -1,3 +1,4 @@
+import { NativeModules } from 'react-native';
 import type { Measurement, ProbeErrorType } from '../measurements/types';
 import { DEFAULT_SESSION_CONFIG } from '../sessions/config';
 import { acquireActivity } from '../services/activityGate';
@@ -17,16 +18,30 @@ export async function createReferenceSession(
     throw new Error('Sign in before starting a speed test.');
   }
   const release = acquireActivity('reference');
+  const quotaAdapter = NativeModules.CapstoneNdt7;
+  const quotaId = `browser:${Date.now()}:${Math.random()
+    .toString(16)
+    .slice(2)}`;
+  let threshold = REFERENCE_BYTE_THRESHOLD,
+    quotaReserved = false;
   let id: string | undefined;
   const attempts: Measurement[] = [];
   try {
+    if (quotaAdapter?.reserveExternal) {
+      const decision = JSON.parse(await quotaAdapter.reserveExternal(quotaId));
+      if (!decision.allowed)
+        throw new Error(`M-Lab opportunity unavailable: ${decision.reason}`);
+      quotaReserved = true;
+      threshold = Math.min(threshold, Math.floor(decision.remainingBytes / 2));
+      if (threshold < 1) throw new Error('M-Lab byte allowance exhausted');
+    }
     id = await store.createSession(
       {
         ...DEFAULT_SESSION_CONFIG,
         mode: 'ndt7_reference',
         serverUrl: 'https://locate.measurementlab.net',
-        referenceByteThreshold: REFERENCE_BYTE_THRESHOLD,
-        maxPayloadBytes: 2 * REFERENCE_BYTE_THRESHOLD,
+        referenceByteThreshold: threshold,
+        maxPayloadBytes: 2 * threshold,
         maxDurationMs: 45000,
         ...(participant
           ? { collectorVersion: participant.collectorVersion }
@@ -40,7 +55,7 @@ export async function createReferenceSession(
       library: '@m-lab/ndt7',
       version: NDT7_VERSION,
       publicIpAndResultsPublished: true,
-      byteThresholdPerDirection: REFERENCE_BYTE_THRESHOLD,
+      byteThresholdPerDirection: threshold,
       thresholdMayOvershoot: true,
       foregroundOnly: true,
     });
@@ -50,6 +65,8 @@ export async function createReferenceSession(
       );
     }
   } catch (error) {
+    if (quotaReserved)
+      await quotaAdapter.settleExternal(quotaId, 0, true).catch(() => {});
     try {
       if (id) {
         await store.endSession(id, 'interrupted', 'Reference setup failed.');
@@ -63,6 +80,7 @@ export async function createReferenceSession(
   let finishing: Promise<void> | undefined;
   return {
     id: sessionId,
+    byteThreshold: threshold,
     finish(results: ReferenceResult[], stopReason: string): Promise<void> {
       if (finishing) {
         return finishing;
@@ -95,6 +113,24 @@ export async function createReferenceSession(
           );
           throw error;
         } finally {
+          if (quotaReserved) {
+            const known =
+              stopReason === 'complete' &&
+              results.length === 2 &&
+              results.every(
+                r =>
+                  r.clientBytes != null &&
+                  r.reason === 'complete' &&
+                  r.cleanClose,
+              );
+            await quotaAdapter
+              .settleExternal(
+                quotaId,
+                known ? results.reduce((n, r) => n + r.clientBytes!, 0) : -1,
+                stopReason !== 'complete',
+              )
+              .catch(() => {});
+          }
           release();
         }
       })();
@@ -147,7 +183,9 @@ export function referenceMeasurement(
     reason = 'invalid_response';
   }
   const failure: ProbeErrorType =
-    reason === 'cancelled' || reason === 'data_threshold'
+    reason === 'rate_limit' || reason === 'no_server' || reason === 'quota'
+      ? 'skipped'
+      : reason === 'cancelled' || reason === 'data_threshold'
       ? 'cancelled'
       : reason === 'timeout'
       ? 'timeout'
@@ -158,6 +196,9 @@ export function referenceMeasurement(
       : 'invalid_response';
   return {
     ...attempt,
+    ...(result?.startedAtMs != null
+      ? { timestamp: new Date(result.startedAtMs).toISOString() }
+      : {}),
     success,
     errorType: success ? null : failure,
     errorMessage: success
@@ -189,6 +230,20 @@ export function referenceMeasurement(
       version: provenance.version,
       source: result ? (direction === 'download' ? 'client' : 'server') : null,
       stopReason: success ? 'complete' : reason,
+      measurementUuid: result?.measurementUuid ?? null,
+      observedPartialMbps:
+        !success &&
+        result?.clientBytes != null &&
+        result.clientSeconds != null &&
+        result.clientSeconds > 0
+          ? (result.clientBytes * 8) / result.clientSeconds / 1e6
+          : null,
+      observedPartialSource:
+        !success && result?.clientBytes != null ? 'client' : null,
+      observedPartialBytes: !success ? result?.clientBytes ?? null : null,
+      observedPartialElapsedSeconds: !success
+        ? result?.clientSeconds ?? null
+        : null,
       byteThreshold: provenance.byteThreshold,
       clientBytes: result?.clientBytes ?? null,
       serverBytes: result?.serverBytes ?? null,

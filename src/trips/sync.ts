@@ -11,6 +11,13 @@ import type { Trip } from './model';
 export function tripManifest(t: Trip) {
   return {
     revision: t.revision,
+    ...(t.suiteConfig
+      ? {
+          suiteConfig: t.suiteConfig,
+          configHash: t.configHash,
+          configVersion: t.configVersion,
+        }
+      : {}),
     state: t.state,
     phase: t.phase,
     startedAt: t.startedAt,
@@ -81,17 +88,24 @@ export async function uploadTrip(
     network: async () => ({ connected: true, wifi }),
     request,
     sessionFilter: s => s.config.tripId === t.id,
-    beforeSessions: async signal => {
+    beforeSessions: async (signal, stepRequest) => {
       // Copy before accounting/persistence advances the in-memory revision.
       const body = JSON.parse(JSON.stringify(tripManifest(t)));
       const hash = fingerprint(body);
       const accepted = (await store.getUploadState?.(t.ownerId, key)) as {
         hash: string;
         revision: number;
+        segmentCount?: number;
+        state?: string;
       } | null;
-      if (accepted?.hash !== hash) {
+      const checkpointAccepted =
+        live &&
+        t.suiteConfig &&
+        accepted?.segmentCount === body.segmentCount &&
+        accepted?.state === body.state;
+      if (accepted?.hash !== hash && !checkpointAccepted) {
         const compact = (await syncVersion(store, t.ownerId)) >= 2;
-        const receipt = await request<{
+        const receipt = await stepRequest<{
           uploadComplete: boolean;
           acceptedRevision?: number;
           revision?: number;
@@ -105,6 +119,8 @@ export async function uploadTrip(
         await store.saveUploadState?.(t.ownerId, key, {
           hash,
           revision: body.revision,
+          segmentCount: body.segmentCount,
+          state: body.state,
         });
         if (
           !live &&
@@ -118,7 +134,7 @@ export async function uploadTrip(
       }
       const payment = await store.tripPayment(t.ownerId, t.id);
       if (payment && !payment.uploaded) {
-        await request(
+        await stepRequest(
           `/trips/${t.id}/payment`,
           { netId: payment.netId },
           t.ownerId,
@@ -128,10 +144,10 @@ export async function uploadTrip(
         await store.acknowledgeTripPayment(t.ownerId, t.id);
       }
     },
-    afterSessions: async signal => {
+    afterSessions: async (signal, stepRequest) => {
       if (live || t.uploadedRevision === t.revision) return;
       if ((await syncVersion(store, t.ownerId)) >= 2) {
-        const receipt = await request<{
+        const receipt = await stepRequest<{
           acceptedRevision: number;
           uploadComplete: boolean;
         }>(`/trips/${t.id}/receipt`, undefined, t.ownerId, 'GET', signal);
@@ -143,7 +159,7 @@ export async function uploadTrip(
       } else {
         // A legacy server has no compact receipt. Its idempotent PUT remains safe.
         const body = tripManifest(t);
-        const receipt = await request<{ uploadComplete: boolean }>(
+        const receipt = await stepRequest<{ uploadComplete: boolean }>(
           `/trips/${t.id}`,
           body,
           t.ownerId,

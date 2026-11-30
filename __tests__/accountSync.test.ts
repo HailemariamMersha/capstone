@@ -334,3 +334,72 @@ test('a shared 180-second foreground deadline drains four segments in one run', 
   });
   expect(sent.size).toBe(4);
 });
+
+test('single-request idle steps resume manifest, records and completion while another chunk remains open', async () => {
+  const f = fixture(),
+    states = new Map();
+  let acknowledged = false;
+  f.store.getSyncBatch.mockReset().mockImplementation(async () => ({
+    records: acknowledged ? [] : [record],
+  }));
+  f.store.acknowledgeSync.mockImplementation(async () => {
+    acknowledged = true;
+  });
+  f.store.hasActiveSession.mockResolvedValue(true);
+  f.store.getUploadState = async (_owner: string, key: string) =>
+    states.get(key);
+  f.store.saveUploadState = async (
+    _owner: string,
+    key: string,
+    value: unknown,
+  ) => {
+    states.set(key, value);
+  };
+  const run = createAccountSync({ ...f, tripWindow: true });
+  for (let i = 0; i < 3; i++) {
+    const before = f.request.mock.calls.length;
+    await run({ maxRequests: 1 });
+    expect(f.request.mock.calls.length - before).toBe(1);
+  }
+  expect(f.request.mock.calls.map((c: any[]) => c[0])).toEqual([
+    '/sessions/s/manifest',
+    '/sessions/s/records',
+    '/sessions/s/complete',
+  ]);
+  expect(f.store.acknowledgeSync).toHaveBeenCalledWith([
+    expect.objectContaining({
+      id: record.id,
+      type: record.type,
+      version: record.version,
+    }),
+  ]);
+  expect(f.store.failSync).not.toHaveBeenCalled();
+  expect(f.store.deferUpload).toHaveBeenCalledWith('a', 's', true);
+});
+
+test('registration hooks share the idle request limit instead of bypassing it', async () => {
+  const f = fixture();
+  const run = createAccountSync({
+    ...f,
+    beforeSessions: async (signal, request) => {
+      await request('/trips/t', {}, 'a', 'PUT', signal);
+      await request('/trips/t/payment', {}, 'a', 'PUT', signal);
+    },
+  });
+  await expect(run({ maxRequests: 1 })).resolves.toMatchObject({
+    outcome: 'pending',
+    pending: true,
+  });
+  expect(f.request.mock.calls.map((c: any[]) => c[0])).toEqual(['/trips/t']);
+});
+
+test('a shared Retry-After deadline defers idle uploads without sending another request', async () => {
+  const f = fixture();
+  f.store.getUploadState = async (_owner: string, key: string) =>
+    key.includes('retry-at') ? 100000 : null;
+  await expect(f.run({ maxRequests: 1 })).resolves.toMatchObject({
+    outcome: 'deferred',
+    retryAt: 100000,
+  });
+  expect(f.request).not.toHaveBeenCalled();
+});

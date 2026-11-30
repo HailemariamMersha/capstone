@@ -2,6 +2,9 @@ import type { RawProbeOutput } from '../measurements/types';
 export type Direction = 'download' | 'upload';
 export interface ReferenceResult {
   direction: Direction;
+  measurementUuid?: string | null;
+  startedAtMs?: number | null;
+  endedAtMs?: number | null;
   reason: string;
   host: string;
   clientBytes: number | null;
@@ -16,6 +19,9 @@ export interface ReferenceResult {
 }
 export interface ReferenceMessage {
   version: 1;
+  profile?: string;
+  chargedBytes?: number;
+  ledgerUncertain?: boolean;
   runId: string;
   type: 'progress' | 'finished';
   reason?: string;
@@ -31,6 +37,9 @@ const reasons = new Set([
   'unsupported',
   'consent_required',
   'data_threshold',
+  'rate_limit',
+  'no_server',
+  'quota',
 ]);
 export function parseReferenceMessage(
   raw: string,
@@ -51,6 +60,14 @@ export function parseReferenceMessage(
     throw new Error('Invalid reference message.');
   }
   const directions = new Set();
+  if (
+    (value.profile != null && !['spread4', 'hourly'].includes(value.profile)) ||
+    (value.chargedBytes != null &&
+      (!Number.isSafeInteger(value.chargedBytes) || value.chargedBytes < 0)) ||
+    (value.ledgerUncertain != null &&
+      typeof value.ledgerUncertain !== 'boolean')
+  )
+    throw new Error('Invalid reference policy counters');
   for (const result of value.results) {
     if (
       !['download', 'upload'].includes(result.direction) ||
@@ -58,6 +75,9 @@ export function parseReferenceMessage(
       !reasons.has(result.reason) ||
       (result.serverCounterSource != null &&
         !['app_info', 'tcp_info'].includes(result.serverCounterSource)) ||
+      (result.measurementUuid != null &&
+        (typeof result.measurementUuid !== 'string' ||
+          result.measurementUuid.length > 512)) ||
       typeof result.host !== 'string' ||
       !/^[a-zA-Z0-9.-]+\.measurement-lab\.org$/.test(result.host) ||
       result.host.length > 253 ||
@@ -88,6 +108,14 @@ export function parseReferenceMessage(
     )
       throw new Error('Invalid reference callback count.');
     directions.add(result.direction);
+    for (const field of ['startedAtMs', 'endedAtMs'])
+      if (
+        result[field] != null &&
+        (!Number.isSafeInteger(result[field]) ||
+          result[field] < 0 ||
+          result[field] > 8640000000000000)
+      )
+        throw new Error('Invalid reference timestamp');
     for (const field of [
       'clientBytes',
       'serverBytes',

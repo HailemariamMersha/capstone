@@ -1,1 +1,2 @@
-export const RESEARCH_CONSENT = 'skymeasure-paper-core-2026-11-25';
+import { SUITE } from '../config/suite';
+export const RESEARCH_CONSENT = SUITE.consentVersion;

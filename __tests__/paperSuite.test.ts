@@ -42,7 +42,7 @@ test.each([14, 24])(
       }
     }
     expect(skips).toBe(0);
-    expect(attempts.size).toBe(hours * 4 * 11);
+    expect(attempts.size).toBe(hours * 4 * 13);
   },
 );
 test('rotation counterbalances every target position without changing literal addresses', () => {
@@ -62,8 +62,8 @@ test('segment pauses preserve completion and expired jobs do not catch up after 
   ).toBe(false);
   const after = readyPaperJobs(saved, 10 * PAPER_INTERVAL_MS + 10000);
   expect(after.ready).toEqual([]);
-  expect(after.skipped.reduce((n, s) => n + s.count, 0)).toBe(109);
-  expect(after.skipped.length).toBeLessThanOrEqual(11);
+  expect(after.skipped.reduce((n, s) => n + s.count, 0)).toBe(129);
+  expect(after.skipped.length).toBeLessThanOrEqual(13);
 });
 test('CDN reservations settle actual or uncertain bytes monotonically and prohibit controlled pairs', () => {
   const t = {

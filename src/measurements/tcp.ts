@@ -83,6 +83,9 @@ export async function runTcpConnect(
         method: 'tcp_connect_with_resolution',
         raw,
         targetHost: host,
+        resolvedAddress:
+          (raw.callbacks.at(-1)?.value as { remoteAddress?: string })
+            ?.remoteAddress ?? null,
         durationMs,
         value: errorType ? null : durationMs,
         success: !errorType,

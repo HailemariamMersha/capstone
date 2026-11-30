@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Blocking orchestrator: callers own the worker thread and cancel before releasing routing. */
-abstract class NDTTest(private val httpClient: OkHttpClient, private val byteLimit: Long?) : DataPublisher {
+abstract class NDTTest(private val httpClient: OkHttpClient, private val byteLimit: Long?, private val pairBudget: TransferBudget? = null) : DataPublisher {
     @Volatile private var stopped = false
     @Volatile private var call: Call? = null
     @Volatile private var cancelDirection: ((String) -> Unit)? = null
@@ -26,13 +26,14 @@ abstract class NDTTest(private val httpClient: OkHttpClient, private val byteLim
     }
     fun startTest(testType: TestType) {
         if (stopped) return
-        val request = Request.Builder().url("https://locate.measurementlab.net/v2/nearest/ndt/ndt7?client_name=skymeasure-android&client_version=0.2.2-skymeasure.3").build()
+        val request = Request.Builder().url("https://locate.measurementlab.net/v2/nearest/ndt/ndt7?client_name=skymeasure-android&client_version=0.2.2-skymeasure.4").build()
         val urls = try {
             val discovery = httpClient.newCall(request)
             call = discovery
             if (stopped) discovery.cancel()
             discovery.execute().use { response ->
-                if (!response.isSuccessful || response.code == 204) throw IllegalStateException("discovery_unavailable")
+                if (response.code == 429 || response.code == 204) throw IllegalStateException("rate_limit")
+                if (!response.isSuccessful) throw IllegalStateException("discovery_unavailable")
                 val source = response.body?.source() ?: throw IllegalStateException("empty_discovery")
                 source.request(262145)
                 val data = source.buffer.readByteArray()
@@ -41,12 +42,13 @@ abstract class NDTTest(private val httpClient: OkHttpClient, private val byteLim
                     ?: throw IllegalStateException("no_server")
             }
         } catch (e: Exception) {
-            onFinished(null, IllegalStateException(if (stopped) stopReason ?: "cancelled" else "network"), testType)
+            onFinished(null, IllegalStateException(if (stopped) stopReason ?: "cancelled" else if (e.message in listOf("rate_limit", "no_server")) e.message else "network"), testType)
             return
         } finally { call = null }
         val directions = if (testType == TestType.DOWNLOAD_AND_UPLOAD) listOf(TestType.DOWNLOAD, TestType.UPLOAD) else listOf(testType)
         for (direction in directions) {
             if (stopped) break
+            if (pairBudget?.exhausted == true) { onFinished(null, IllegalStateException("data_threshold"), direction); continue }
             val url = if (direction == TestType.DOWNLOAD) urls.ndt7DownloadWSS else urls.ndt7UploadWSS
             val uri = java.net.URI(url)
             if (uri.scheme != "wss" || !uri.host.orEmpty().endsWith(".measurement-lab.org") || uri.userInfo != null || uri.port !in listOf(-1, 443) || uri.path != "/ndt/v7/${direction.value}") {
@@ -62,10 +64,11 @@ abstract class NDTTest(private val httpClient: OkHttpClient, private val byteLim
                 { if (direction == TestType.DOWNLOAD) onMeasurementDownloadProgress(it) else onMeasurementUploadProgress(it) },
                 { result, error, type ->
                     if (completed.compareAndSet(false, true)) {
+                        if (error?.message == "rate_limit") { stopped = true; stopReason = "rate_limit" }
                         try { onFinished(result, error, type) } finally { done.countDown() }
                     }
                 },
-                { opened = true }, byteLimit, { onTransport(direction, it) }
+                { opened = true }, byteLimit, { onTransport(direction, it) }, pairBudget
             )
             try {
                 if (direction == TestType.DOWNLOAD) {

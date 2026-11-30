@@ -20,7 +20,7 @@ class Downloader(private val cbRegistry: CallbackRegistry, executor: ExecutorSer
     private var webSocket: WebSocket? = null
     override fun onOpen(webSocket: WebSocket, response: Response) {
         if (done.get()) { webSocket.cancel(); return }
-        startTime = currentTimeInMicroseconds(); previous = startTime; cbRegistry.onOpen()
+        startTime = currentTimeInMicroseconds(); previous = startTime; cbRegistry.onOpen(); cbRegistry.transport(TransportObservation("opened", "transferring", 0))
     }
     @Synchronized override fun onMessage(webSocket: WebSocket, text: String) {
         if (done.get()) return
@@ -31,11 +31,12 @@ class Downloader(private val cbRegistry: CallbackRegistry, executor: ExecutorSer
     @Synchronized override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
         if (done.get()) return
         numBytes += bytes.size
+        val withinPair = cbRegistry.pairBudget?.receive(bytes.size.toLong()) ?: true
         val now = currentTimeInMicroseconds()
         if (now - previous >= 250000) {
             cbRegistry.speedtestProgressCbk(generateResponse(startTime, numBytes, NDTTest.TestType.DOWNLOAD)); previous = now
         }
-        if (cbRegistry.byteLimit != null && numBytes >= cbRegistry.byteLimit) finish("data_threshold")
+        if (!withinPair || (cbRegistry.byteLimit != null && numBytes >= cbRegistry.byteLimit)) finish("data_threshold")
     }
     override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
         cbRegistry.transport(TransportObservation("peer_closing", "download", webSocket.queueSize(), closeCode=code))
@@ -48,7 +49,7 @@ class Downloader(private val cbRegistry: CallbackRegistry, executor: ExecutorSer
     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
         cbRegistry.transport(TransportObservation("transport_failure", "download", webSocket.queueSize(),
             httpStatus=response?.code, failureCategory=transportFailureCategory(t)))
-        finish("network")
+        finish(if (response?.code == 429) "rate_limit" else "network")
     }
     @Synchronized fun beginDownload(url: String, httpClient: OkHttpClient?) {
         if (!done.get()) webSocket = SocketFactory.establishSocketConnection(url, httpClient, this)

@@ -26,7 +26,8 @@ export type ProbeErrorType =
   | 'http'
   | 'invalid_response'
   | 'invalid_config'
-  | 'interrupted';
+  | 'interrupted'
+  | 'skipped';
 export interface ProbeConfig {
   streamDownloads?: boolean;
   serverUrl: string;
@@ -36,6 +37,7 @@ export interface ProbeConfig {
 }
 export interface Measurement {
   targetId?: string;
+  targetRole?: 'primary' | 'fixed_control';
   targetMode?: 'literal' | 'hostname';
   resolvedAddress?: string | null;
   roundId?: string;
@@ -60,6 +62,7 @@ export interface Measurement {
     httpVersion: string | null;
     headers: Record<string, string>;
     edgeCodes: string[];
+    cache?: ReturnType<typeof import('./cache').parseCache>;
     configuredDnsServers?: string[];
     observedResolverIp?: string | null;
     resolverStatus?: string | null;
@@ -114,7 +117,7 @@ export interface Measurement {
   route?: {
     library: 'icmpenguin' | 'capstone-linux-sockets';
     version: string;
-    protocol: 'udp';
+    protocol: 'udp' | 'icmp';
     maxHops: number;
     probesPerHop: number;
     probeBytes: number;
@@ -136,6 +139,15 @@ export interface Measurement {
     serverBytes: number | null;
     elapsedSeconds: number | null;
     accounting: 'last_client_sample';
+    measurementUuid?: string | null;
+    runId?: string;
+    profile?: string;
+    chargedBytes?: number | null;
+    ledgerUncertain?: boolean | null;
+    observedPartialMbps?: number | null;
+    observedPartialSource?: 'client' | null;
+    observedPartialBytes?: number | null;
+    observedPartialElapsedSeconds?: number | null;
     serverCounterSource?: 'app_info' | 'tcp_info' | null;
   };
   speedchecker?: {

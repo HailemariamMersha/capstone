@@ -1,0 +1,184 @@
+{
+  "suiteVersion": "paper-core-v2",
+  "configVersion": 2,
+  "policyVersion": "flight-paper-core-2026-11-29",
+  "consentVersion": "skymeasure-paper-core-2026-11-29",
+  "round": {
+    "intervalMs": 900000,
+    "maxLatenessMs": 90000
+  },
+  "light": {
+    "intervalMs": 60000,
+    "icmpCount": 10,
+    "udpCount": 20,
+    "udpBytes": 128,
+    "sampleSpacingMs": 250,
+    "icmpHost": "google.com",
+    "tcpHost": "google.com",
+    "tcpPort": 443,
+    "offsetsMs": {
+      "icmp_burst": 1000,
+      "udp_echo": 10000,
+      "tcp_connect": 20000
+    },
+    "control": {
+      "id": "google_fixed_control",
+      "host": "142.250.190.238",
+      "tcpPort": 443,
+      "offsetMs": 660000
+    },
+    "deadlineMs": {
+      "icmp_burst": 35000,
+      "udp_echo": 12000,
+      "tcp_connect": 12000
+    }
+  },
+  "resolver": {
+    "domain": "test.nextdns.io",
+    "offsetMs": 30000,
+    "timeoutMs": 20000,
+    "limitBytes": 16384
+  },
+  "traceroute": {
+    "protocol": "udp",
+    "maxHops": 20,
+    "probesPerHop": 3,
+    "probeBytes": 32,
+    "perProbeTimeoutMs": 1000,
+    "deadlineMs": 45000,
+    "firstOffsetMs": 60000,
+    "spacingMs": 120000,
+    "targets": [
+      {
+        "id": "fixed_ip_control",
+        "label": "Fixed IP control",
+        "host": "142.250.190.238",
+        "mode": "literal",
+        "protocol": "udp"
+      },
+      {
+        "id": "google_domain",
+        "label": "Google website",
+        "host": "google.com",
+        "mode": "hostname",
+        "protocol": "udp"
+      },
+      {
+        "id": "facebook_domain",
+        "label": "Facebook website",
+        "host": "facebook.com",
+        "mode": "hostname",
+        "protocol": "icmp"
+      },
+      {
+        "id": "cloudflare_dns",
+        "label": "Cloudflare DNS address",
+        "host": "1.1.1.1",
+        "mode": "literal",
+        "protocol": "udp"
+      },
+      {
+        "id": "google_dns",
+        "label": "Google DNS address",
+        "host": "8.8.8.8",
+        "mode": "literal",
+        "protocol": "udp"
+      }
+    ]
+  },
+  "cdn": {
+    "firstOffsetMs": 120000,
+    "spacingMs": 120000,
+    "timeoutMs": 90000,
+    "limitBytes": 524288,
+    "content": {
+      "version": "jquery-3.6.0",
+      "bytes": 89501,
+      "sha256": "ff1523fb7389539c84c65aba19260648793bb4f5e29329d2ee8804bc37a3fe6e"
+    },
+    "targets": [
+      {
+        "id": "google",
+        "label": "Google CDN",
+        "url": "https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js"
+      },
+      {
+        "id": "cloudflare",
+        "label": "Cloudflare CDN",
+        "url": "https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"
+      },
+      {
+        "id": "microsoft",
+        "label": "Microsoft Ajax",
+        "url": "https://ajax.aspnetcdn.com/ajax/jQuery/jquery-3.6.0.min.js"
+      },
+      {
+        "id": "jsdelivr",
+        "label": "jsDelivr",
+        "url": "https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js"
+      },
+      {
+        "id": "jquery",
+        "label": "jQuery CDN",
+        "url": "https://code.jquery.com/jquery-3.6.0.min.js"
+      }
+    ]
+  },
+  "mlab": {
+    "profile": "spread4",
+    "hourlyApproved": false,
+    "profiles": {
+      "spread4": {
+        "everyRounds": 24,
+        "maxRunsPer24h": 4,
+        "minSpacingMs": 21300000,
+        "byteBudgetPer24h": 2500000000
+      },
+      "hourly": {
+        "everyRounds": 4,
+        "maxRunsPer24h": 16,
+        "minSpacingMs": 3300000,
+        "byteBudgetPer24h": 2500000000
+      }
+    },
+    "initialEstimateBytes": 300000000,
+    "maxDirectionStartsPer24h": 36,
+    "window": {
+      "startOffsetMs": 750000,
+      "endOffsetMs": 840000,
+      "launchJitterMs": 15000,
+      "watchdogMs": 60000,
+      "cleanupGuardMs": 10000
+    }
+  },
+  "collector": {
+    "version": "collector-scheduler-2026-11-29",
+    "toleranceMs": 1000,
+    "gapMs": 90000,
+    "timingGapToleranceMs": 2000,
+    "identityTimeoutMs": 10000,
+    "identityRetryMs": 15000,
+    "identityRefreshMs": 60000,
+    "identityFreshMs": 120000,
+    "heavySpacingMs": 60000,
+    "uploadPauseMs": 25000,
+    "boundaryGraceMs": 10000
+  },
+  "upload": {
+    "minimumIdleMs": 10000,
+    "maxStepMs": 15000,
+    "guardMs": 2000,
+    "maxRecords": 200,
+    "decodedTargetBytes": 524288
+  },
+  "allowances": {
+    "cdnBytes": 62914560,
+    "diagnosticBytes": 20971520,
+    "liveUploadBytes": 20971520,
+    "batteryFloorPercent": 15,
+    "maximumTripMs": 86400000
+  },
+  "storage": {
+    "chunkMs": 900000
+  }
+}

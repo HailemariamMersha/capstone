@@ -3,11 +3,14 @@ import assets from './ndt7Assets.json';
 const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
 export const NDT7_VERSION = assets.version;
 export const REFERENCE_BYTE_THRESHOLD = 50 * 1024 * 1024;
-export function referenceHtml(runId: string): string {
+export function referenceHtml(
+  runId: string,
+  byteThreshold = REFERENCE_BYTE_THRESHOLD,
+): string {
   const config = {
     runId,
     accepted: true,
-    byteThreshold: REFERENCE_BYTE_THRESHOLD,
+    byteThreshold,
     workers: { download: assets.download, upload: assets.upload },
   };
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">

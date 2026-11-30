@@ -31,10 +31,9 @@ class PaperProbeModule(private val context: ReactApplicationContext) : ReactCont
     }
     override fun getName() = "CapstonePaperProbes"
     private fun network(handle: String, validated: Boolean = false): Network {
-        check(manager.allNetworks.none { manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true })
         val n = manager.allNetworks.firstOrNull { it.networkHandle.toString() == handle } ?: error("route")
         val caps = manager.getNetworkCapabilities(n) ?: error("route")
-        check(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && manager.boundNetworkForProcess == n)
+        check(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) && manager.boundNetworkForProcess == n)
         check(!validated || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
         return n
     }

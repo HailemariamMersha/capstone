@@ -1,5 +1,18 @@
+import { SUITE, resolveSuite, configHash } from '../config/suite';
+import {
+  planRound,
+  admitRoundWindow,
+  takeRoundDue,
+  windowBlocks,
+  nextWindowDeadline,
+  lightBound,
+} from './roundPlan';
+import { researchFetch } from '../sync/nativeHttp';
+import { setExclusiveNetworkWindow } from '../services/networkWindow';
 import {
   requireMlabConsent,
+  mlabAdmission,
+  skipTripMlab,
   runTripMlab,
   MLAB_RESERVATION,
   MLAB_CONSENT,
@@ -36,6 +49,7 @@ import {
   PAPER_DNS_LIMIT,
   newPaperSchedule,
   readyPaperJobs,
+  paperJobs,
   type PaperJob,
 } from '../measurements/paperSuite';
 import { newTripPolicy } from './policy';
@@ -67,6 +81,9 @@ import publicConfig from '../config/public.json';
 import { normalizeNetId } from './payment';
 
 interface Wifi {
+  vpnPresent?: boolean;
+  routeMode?: 'direct_wifi' | 'vpn_over_wifi';
+  physicalWifiHandle?: string | null;
   networkKey: string;
   handle: string;
   ssid: string | null;
@@ -183,9 +200,12 @@ async function record(kind: string, details: Record<string, unknown>) {
 const config = (t = trip!): MeasurementConfig => ({
   ...participantDefaults,
   collectorVersion: isPaperPolicy(t.policy.version)
-    ? 'skymeasure-libraries-3'
+    ? 'skymeasure-libraries-4'
     : 'skymeasure-libraries-2',
   collectorPolicy: COLLECTOR_POLICY,
+  suiteConfig: t.suiteConfig,
+  configHash: t.configHash,
+  configVersion: t.configVersion,
   detectorPolicy: t.detectorPolicy ?? DETECTOR_POLICY,
   streamDownloads: true,
   httpEnabled: !isPaperPolicy(t.policy.version),
@@ -204,7 +224,8 @@ const config = (t = trip!): MeasurementConfig => ({
       t.policy.liveUploadBytes,
   downloadBytes: t.policy.downloadBytes,
   uploadBytes: t.policy.uploadBytes,
-  tracerouteMaxHops: 20,
+  tracerouteMaxHops:
+    t.suiteConfig?.traceroute.maxHops ?? SUITE.traceroute.maxHops,
   loadedLatencyEnabled: false,
   tripId: t.id,
   segmentIndex: t.segmentCount,
@@ -220,8 +241,16 @@ const config = (t = trip!): MeasurementConfig => ({
         byteThresholdPerDirection: uncappedMlab(t.policy.version)
           ? null
           : 90 * 1048576,
-        maximumPairsPerTrip: 1,
-        maximumPairsPerDay: 4,
+        maximumPairsPerTrip: t.suiteConfig
+          ? t.suiteConfig.mlab.profiles[
+              t.suiteConfig.mlab.profile as 'spread4' | 'hourly'
+            ].maxRunsPer24h
+          : 1,
+        maximumPairsPerDay: t.suiteConfig
+          ? t.suiteConfig.mlab.profiles[
+              t.suiteConfig.mlab.profile as 'spread4' | 'hourly'
+            ].maxRunsPer24h
+          : 4,
       }
     : undefined,
   pilotTestAsnsEnabled:
@@ -369,7 +398,9 @@ export async function startTrip(
     await requireMlabConsent(owner);
     await recoverTrips(owner, true);
     // Platform permission/location checks happen while the app is visible.
-    await native.bindWifi();
+    await native.bindWifi().catch(e => {
+      if ((e as { code?: string })?.code !== 'ROUTE_UNVERIFIED') throw e;
+    });
     await store.initialize(true);
     const bytes = new Uint8Array(16);
     (
@@ -391,6 +422,17 @@ export async function startTrip(
       state: 'active',
       phase: 'watching',
       reason: null,
+      ...(selectedPolicy.version === SUITE.policyVersion
+        ? {
+            suiteConfig: resolveSuite({
+              probeUrl: publicConfig.probeUrl,
+              udpHost: publicConfig.udpHost,
+              udpPort: publicConfig.udpPort,
+              probeRegion: publicConfig.probeRegion,
+            }),
+            configVersion: SUITE.configVersion,
+          }
+        : {}),
       flight: details,
       policy: selectedPolicy,
       pilotTestAsnsEnabled:
@@ -409,7 +451,7 @@ export async function startTrip(
       used: { transfers: 0, diagnostics: 0, uploads: 0 },
       transferPairs: 0,
       nextTransferAt: null,
-      nextUploadAt: now + 900000,
+      nextUploadAt: now + selectedPolicy.uploadMs,
       due: {},
       shadow,
       collectorPolicy: COLLECTOR_POLICY.version,
@@ -428,6 +470,7 @@ export async function startTrip(
               status: 'waiting_for_connectivity',
             },
     };
+    if (trip.suiteConfig) trip.configHash = configHash(trip.suiteConfig);
     count = 0;
     latest = null;
     lastError = null;
@@ -518,14 +561,21 @@ export async function stopTrip() {
 }
 
 async function loop(signal: AbortSignal) {
+  const modern = !!trip?.suiteConfig;
+  const suite = trip?.suiteConfig ?? SUITE;
+  let nextIdleUploadAt = 0;
   const stop = new AbortController();
   let controlWake = new AbortController(),
     workerWake = new AbortController();
   let identityAbort: AbortController | null = null;
+  function cancelIdentity() {
+    identityAbort?.abort();
+  }
   let wifi: Wifi | null = null;
   let snapshot: NetworkSnapshot | null = null;
   let identityAt = -Infinity,
     identityDue = 0;
+  let lastRouteReason: string | null = null;
   let identity: {
     publicIp?: string;
     asn?: number;
@@ -548,10 +598,12 @@ async function loop(signal: AbortSignal) {
   const health = () => (trip!.segmentHealth ??= newHealth());
   const ended = () =>
     signal.aborted || stop.signal.aborted || !trip || trip.phase === 'finished';
+  const workQualified = () =>
+    Boolean(trip?.shadow || trip?.phase === 'collecting');
   const cancel = () => {
     stop.abort();
     abortProbe(trip?.reason ?? 'trip_ended');
-    identityAbort?.abort();
+    cancelIdentity();
     cancelTripUpload();
     controlWake.abort();
     workerWake.abort();
@@ -576,7 +628,7 @@ async function loop(signal: AbortSignal) {
         identityAt = -Infinity;
         identityDue = 0;
         abortProbe('wifi_changed');
-        identityAbort?.abort();
+        cancelIdentity();
         cancelTripUpload();
       }
       controlWake.abort();
@@ -594,7 +646,12 @@ async function loop(signal: AbortSignal) {
     rotating = true;
     drainStartedAt = Date.now();
     drainingType = activity;
-    identityAbort?.abort();
+    cancelIdentity();
+    if (modern) {
+      controlWake.abort();
+      workerWake.abort();
+      return;
+    }
     const light = [
       'icmp_burst',
       'udp_echo',
@@ -645,12 +702,18 @@ async function loop(signal: AbortSignal) {
         for (const [type, interval] of Object.entries(INTERVALS)) {
           const due = trip!.due[type];
           if (due != null && due <= now) {
-            skipped[type] = Math.floor((now - due) / interval) + 1;
+            const slots = modern
+              ? takeRoundDue(type, due, now, trip!.roundPlan, suite)
+              : null;
+            skipped[type] = slots
+              ? slots.skipped + (slots.scheduledAt == null ? 0 : 1)
+              : Math.floor((now - due) / interval) + 1;
+            if (slots) trip!.due[type] = slots.next;
             increment(health().expected, type, skipped[type]);
             increment(health().skips, `late_wakeup:${type}`, skipped[type]);
           }
         }
-        trip!.due = resetProbes(now);
+        if (!modern) trip!.due = resetProbes(now);
         const skippedTransferDirections =
           trip!.pendingTransferPair?.directions.slice() ?? [];
         for (const type of skippedTransferDirections) {
@@ -704,23 +767,42 @@ async function loop(signal: AbortSignal) {
         workerWake.abort();
         break;
       }
-      const selected = await native!.bindWifi().catch(() => null);
-      if (selected?.handle !== wifi?.handle) {
+      let routeReason: string | null = null;
+      const selected = await native!.bindWifi().catch(e => {
+        routeReason = (e as { code?: string })?.code ?? 'route_unavailable';
+        return null;
+      });
+      if (
+        selected?.handle !== wifi?.handle ||
+        selected?.physicalWifiHandle !== wifi?.physicalWifiHandle ||
+        routeReason !== lastRouteReason
+      ) {
+        abortProbe('selected_route_changed');
+        cancelIdentity();
+        cancelTripUpload();
         identity = {};
         identityAt = -Infinity;
         identityDue = 0;
         await record('collector_route', {
+          reason: routeReason,
           previousHandle: wifi?.handle ?? null,
           selectedHandle: selected?.handle ?? null,
           observedAt: iso(),
         });
       }
+      lastRouteReason = routeReason;
       wifi = selected;
       if (
         wifi?.bound &&
         Date.now() >= identityDue &&
         !uploading &&
         !rotating &&
+        activity === 'idle' &&
+        !windowBlocks(trip?.roundPlan, Date.now()) &&
+        Date.now() +
+          COLLECTOR_POLICY.identityTimeoutMs +
+          suite.upload.guardMs <=
+          nextWindowDeadline(trip?.roundPlan, Date.now()) &&
         reserve(trip!, 'diagnostics', 2048)
       ) {
         const handle = wifi.handle,
@@ -730,11 +812,11 @@ async function loop(signal: AbortSignal) {
           stop.signal,
         );
         identityAbort = new AbortController();
-        const interrupt = () => identityAbort?.abort();
+        const interrupt = () => cancelIdentity();
         requestDeadline.signal.addEventListener('abort', interrupt);
         let reason = 'network_error';
         try {
-          const response = await fetch(
+          const response = await researchFetch(
             `${participantDefaults.serverUrl}/api/v1/context`,
             {
               signal: identityAbort.signal,
@@ -823,9 +905,15 @@ async function loop(signal: AbortSignal) {
           native?.pilotBuild === true && publicConfig.pilotTestAsnsEnabled,
       });
       trip = transition(trip!, evidence);
+      if (trip.phase === 'paused' && !trip.shadow)
+        abortProbe('connection_not_qualified');
       const battery = await DeviceInfo.getBatteryLevel().catch(() => -1);
       const charging = await DeviceInfo.isBatteryCharging().catch(() => null);
-      if (battery >= 0 && battery <= 0.15 && charging === false) {
+      if (
+        battery >= 0 &&
+        battery <= suite.allowances.batteryFloorPercent / 100 &&
+        charging === false
+      ) {
         trip.phase = 'finished';
         trip.state = 'completed';
         trip.endedAt = Date.now();
@@ -833,6 +921,10 @@ async function loop(signal: AbortSignal) {
       }
       snapshot = {
         id: '',
+        contextError: routeReason,
+        vpnPresent: wifi?.vpnPresent,
+        routeMode: wifi?.routeMode,
+        physicalWifiHandle: wifi?.physicalWifiHandle,
         timestamp: iso(),
         type: wifi?.bound ? 'wifi' : 'none',
         isConnected: !!wifi?.bound,
@@ -898,8 +990,9 @@ async function loop(signal: AbortSignal) {
     if (Date.now() >= trip!.nextUploadAt) beginRotation();
     if (
       ended() ||
-      rotating ||
+      (!modern && rotating) ||
       !wifi?.bound ||
+      (!trip!.shadow && trip!.phase !== 'collecting') ||
       Date.now() >= trip!.startedAt + trip!.policy.maximumMs
     ) {
       increment(health().skips, `control_preempted:${type}`);
@@ -909,7 +1002,9 @@ async function loop(signal: AbortSignal) {
           ? 'trip_ended'
           : rotating
           ? 'segment_boundary'
-          : 'wifi_unavailable',
+          : !wifi?.bound
+          ? 'wifi_unavailable'
+          : 'connection_not_qualified',
         scheduledAt: iso(scheduledAt),
       });
       return;
@@ -924,6 +1019,22 @@ async function loop(signal: AbortSignal) {
       });
       return;
     }
+    if (
+      modern &&
+      Date.now() +
+        (paperJob?.timeoutMs ?? lightBound(type, suite)) +
+        suite.upload.guardMs >
+        nextWindowDeadline(trip!.roundPlan, Date.now())
+    ) {
+      increment(health().skips, `late_before_window:${type}`);
+      await record('probe_skipped', {
+        type,
+        targetId: paperJob?.targetId,
+        scheduledAt: iso(scheduledAt),
+        reason: 'late_before_mlab_window',
+      });
+      return;
+    }
     const id = segment!;
     const saved = snapshot
       ? await withSegment(sid => store.saveSnapshot(sid, snapshot!))
@@ -931,10 +1042,15 @@ async function loop(signal: AbortSignal) {
     const startPower =
       (await native!.runtimeState?.().catch(() => null)) ?? null;
     if (Date.now() >= trip!.nextUploadAt) beginRotation();
-    if (ended() || rotating) return;
+    if (ended() || (!modern && rotating)) return;
     const started = Date.now();
     const attempt = await store.beginAttempt(id, type, iso(scheduledAt));
     const cfg = config();
+    const controlTarget = paperJob?.targetId === suite.light.control.id;
+    if (controlTarget) {
+      cfg.icmpHost = suite.light.control.host;
+      cfg.tcpServerUrl = `https://${suite.light.control.host}:${suite.light.control.tcpPort}`;
+    }
     cfg.timeoutMs =
       type === 'download' || type === 'upload'
         ? type === 'download' && trip!.policy.downloadTimeoutMs != null
@@ -942,14 +1058,14 @@ async function loop(signal: AbortSignal) {
           : transferTimeout(
               type === 'download' ? cfg.downloadBytes : cfg.uploadBytes,
             )
-        : Math.min(cfg.timeoutMs, 10000);
+        : Math.min(cfg.timeoutMs, 10000, lightBound(type, suite) - 2000);
     probeAbort = new AbortController();
     probeInterruptionReason = null;
     activity = type;
     // SQLite/native context work can cross a boundary after admission. The
     // durable attempt remains evidence, but must not start fresh network work.
     if (ended()) abortProbe(trip?.reason ?? 'trip_ended');
-    else if (rotating || Date.now() >= trip!.nextUploadAt) {
+    else if (!modern && (rotating || Date.now() >= trip!.nextUploadAt)) {
       beginRotation();
       abortProbe('segment_boundary');
     }
@@ -961,11 +1077,12 @@ async function loop(signal: AbortSignal) {
     const timer = setTimeout(
       () => abortProbe('probe_deadline'),
       paperJob
-        ? paperJob.timeoutMs + (paperJob.type === 'traceroute' ? 0 : 2000)
+        ? paperJob.timeoutMs +
+            (paperJob.type === 'traceroute' || controlTarget ? 0 : 2000)
         : type === 'traceroute'
         ? 50000
-        : type === 'icmp_burst'
-        ? 35000
+        : ['icmp_burst', 'udp_echo', 'tcp_connect'].includes(type)
+        ? lightBound(type, suite)
         : cfg.timeoutMs + 2000,
     );
     try {
@@ -977,7 +1094,7 @@ async function loop(signal: AbortSignal) {
             durationMs: 0,
             errorType: 'interrupted' as const,
           }
-        : paperJob
+        : paperJob && !controlTarget
         ? await runPaperProbe(
             attempt,
             cfg,
@@ -988,6 +1105,14 @@ async function loop(signal: AbortSignal) {
         : type === 'download' || type === 'upload' || type === 'http_rtt'
         ? await runProbe(type, cfg, id, probeAbort.signal, undefined, attempt)
         : await runDiagnostic(attempt, cfg, probeAbort.signal);
+      if (['icmp_burst', 'tcp_connect'].includes(type)) {
+        result.targetId = controlTarget
+          ? suite.light.control.id
+          : 'google_primary';
+        result.targetRole = controlTarget ? 'fixed_control' : 'primary';
+        result.roundId = paperJob?.roundId ?? trip!.roundPlan?.roundId;
+        if (controlTarget) result.resolvedAddress = suite.light.control.host;
+      }
       const callbackAt = Date.now();
       const endPower =
         (await native!.runtimeState?.().catch(() => null)) ?? null;
@@ -1097,10 +1222,95 @@ async function loop(signal: AbortSignal) {
     }
   }
 
+  async function dispatchProbe(
+    type: ProbeType,
+    scheduledAt: number,
+    paperJob?: PaperJob,
+  ) {
+    // Reserve the lane before asynchronous route/SQLite/power preparation.
+    // Otherwise a control tick could start identity HTTP in that short gap.
+    activity = type;
+    try {
+      while (identityAbort && !ended()) await wait(50, stop.signal);
+      return await probe(type, scheduledAt, paperJob);
+    } finally {
+      activity = 'idle';
+    }
+  }
+
+  async function tryIdleUpload(nextWork: number): Promise<boolean> {
+    const now = Date.now();
+    if (
+      !modern ||
+      identityAbort ||
+      !wifi?.validated ||
+      trip!.segmentCount < 2 ||
+      now < nextIdleUploadAt ||
+      nextWork - now < suite.upload.minimumIdleMs
+    )
+      return false;
+    release?.();
+    release = null;
+    uploading = true;
+    activity = 'upload';
+    try {
+      const result = await uploadTrip(
+        trip!,
+        true,
+        true,
+        persist,
+        details => record('collector_upload_request', details),
+        {
+          deadline: Math.min(
+            Date.now() + suite.upload.maxStepMs,
+            nextWork - suite.upload.guardMs,
+          ),
+          signal: stop.signal,
+          maxRequests: 1,
+        },
+      );
+      nextIdleUploadAt =
+        Date.now() +
+        (result?.outcome === 'failed' ||
+        result?.outcome === 'deferred' ||
+        !result?.pending
+          ? 15000
+          : 1000);
+    } catch {
+      nextIdleUploadAt = Date.now() + 15000;
+    } finally {
+      uploading = false;
+      activity = 'idle';
+      release = acquireActivity('measurement');
+      publish();
+    }
+    return true;
+  }
+
+  async function releaseRoundWindow(now: number, interrupted = false) {
+    const w = trip?.roundPlan?.window;
+    if (!w?.admitted || w.finished) return;
+    w.finished = true;
+    w.releasedAt = now;
+    setExclusiveNetworkWindow(null);
+    await record('round_window_released', {
+      roundId: trip!.roundPlan!.roundId,
+      ...w,
+      interrupted,
+      overrunMs: Math.max(0, now - w.endAt),
+    });
+    await persist();
+  }
+
   async function worker() {
     while (!ended()) {
       workerWake = new AbortController();
       const now = Date.now();
+      if (
+        trip?.roundPlan?.window?.admitted &&
+        now >= trip.roundPlan.window.endAt
+      )
+        await releaseRoundWindow(now);
       if (
         now >= trip!.startedAt + trip!.policy.maximumMs ||
         recoveringGap ||
@@ -1110,11 +1320,27 @@ async function loop(signal: AbortSignal) {
         await wait(250, workerWake.signal);
         continue;
       }
+      if (identityAbort) {
+        await wait(50, workerWake.signal);
+        continue;
+      }
       if (rotating || now >= trip!.nextUploadAt) {
+        if (modern) {
+          rotating = true;
+          const scheduled = trip!.nextUploadAt;
+          trip!.nextUploadAt = advance(scheduled, now, trip!.policy.uploadMs);
+          await closeSegment('periodic_chunk');
+          await persist();
+          if (!ended()) await openSegment();
+          rotating = false;
+          nextIdleUploadAt = 0;
+          armBoundary();
+          continue;
+        }
         beginRotation();
         if (boundaryTimer !== undefined) clearTimeout(boundaryTimer);
         if (graceTimer !== undefined) clearTimeout(graceTimer);
-        identityAbort?.abort();
+        cancelIdentity();
         const scheduled = trip!.nextUploadAt,
           rotationStarted = Date.now();
         trip!.nextUploadAt = advance(
@@ -1197,16 +1423,183 @@ async function loop(signal: AbortSignal) {
         !(trip!.shadow || trip!.phase === 'collecting') ||
         !snapshot
       ) {
+        if (
+          await tryIdleUpload(
+            Math.min(trip!.nextUploadAt, identityDue > now ? identityDue : now),
+          )
+        )
+          continue;
         await wait(1000, workerWake.signal);
         continue;
       }
       const paper = isPaperPolicy(trip!.policy.version);
-      if (!Object.keys(trip!.due).length) trip!.due = resetProbes(now);
+      if (!Object.keys(trip!.due).length)
+        trip!.due = resetProbes(modern ? trip!.firstQualifiedAt ?? now : now);
       if (paper) delete trip!.due.traceroute;
       if (trip!.shadow && !paper) trip!.nextTransferAt ??= now + 300000;
       if (paper && !trip!.paperSchedule) {
         trip!.paperSchedule = newPaperSchedule(trip!.firstQualifiedAt ?? now);
         await persist();
+      }
+      if (modern && paper) {
+        const index = Math.max(
+          0,
+          Math.floor(
+            (now - trip!.paperSchedule!.anchorAt) / suite.round.intervalMs,
+          ),
+        );
+        if (!trip!.roundPlan || trip!.roundPlan.roundIndex !== index) {
+          trip!.roundPlan = planRound(
+            trip!.paperSchedule!.anchorAt,
+            index,
+            suite,
+            Math.random(),
+          );
+          await record('round_plan', { ...trip!.roundPlan });
+          await persist();
+        }
+        const plan = trip!.roundPlan,
+          window = plan.window;
+        if (
+          window &&
+          window.admitted == null &&
+          now >= window.startAt - 45000
+        ) {
+          const quota = trip!.mlab
+            ? await mlabAdmission(plan.profile)
+            : { allowed: false, reason: 'mlab_disabled' };
+          const fits =
+            Date.now() +
+              suite.mlab.window.watchdogMs +
+              suite.mlab.window.cleanupGuardMs <
+            window.endAt;
+          admitRoundWindow(
+            plan,
+            quota.allowed &&
+              wifi.validated &&
+              fits &&
+              workQualified() &&
+              !ended(),
+            !workQualified() || ended()
+              ? 'connection_not_qualified'
+              : !fits
+              ? 'window_expired'
+              : !wifi.validated
+              ? 'wifi_internet_unvalidated'
+              : quota.reason,
+            suite,
+          );
+          await record('round_window_admission', {
+            ...plan,
+            window: { ...window },
+          });
+          if (window.admitted) setExclusiveNetworkWindow(window.startAt);
+          if (!window.admitted && trip!.mlab) {
+            await skipTripMlab(
+              store,
+              segment!,
+              window.launchAt,
+              plan.profile,
+              window.reason ?? 'unavailable',
+              snapshot,
+            );
+            count += 2;
+          }
+          await persist();
+        }
+        if (window?.admitted && now >= window.startAt && now < window.endAt) {
+          if (window.startedAt == null) {
+            window.startedAt = Date.now();
+            await record('round_window_started', {
+              roundId: plan.roundId,
+              ...window,
+            });
+            await persist();
+          }
+          if (!window.invoked && now >= window.launchAt) {
+            const latestStart =
+              window.endAt -
+              suite.mlab.window.cleanupGuardMs -
+              suite.mlab.window.watchdogMs;
+            window.invoked = true;
+            await persist();
+            if (
+              Date.now() <= latestStart &&
+              trip!.mlab &&
+              workQualified() &&
+              !ended()
+            ) {
+              probeAbort = new AbortController();
+              probeInterruptionReason = null;
+              activity = 'mlab';
+              cancelIdentity();
+              const windowTimer = setTimeout(
+                () => abortProbe('mlab_window_deadline'),
+                Math.max(
+                  0,
+                  window.endAt - suite.mlab.window.cleanupGuardMs - Date.now(),
+                ),
+              );
+              try {
+                const saved = await withSegment(id =>
+                  store.saveSnapshot(id, snapshot!),
+                );
+                const results = await runTripMlab(
+                  store,
+                  segment!,
+                  trip!.mlab.consentVersion,
+                  wifi.handle,
+                  saved ?? snapshot!,
+                  probeAbort.signal,
+                  window.launchAt,
+                  true,
+                  () => probeInterruptionReason,
+                  {
+                    profile: plan.profile,
+                    endAt: window.endAt - suite.mlab.window.cleanupGuardMs,
+                  },
+                );
+                trip!.mlabUsage ??= {
+                  downloadClientBytes: null,
+                  uploadClientBytes: null,
+                };
+                for (const [type, key] of [
+                  ['ndt7_download', 'downloadClientBytes'],
+                  ['ndt7_upload', 'uploadClientBytes'],
+                ] as const) {
+                  const bytes = results.find(r => r.type === type)?.reference
+                    ?.clientBytes;
+                  if (bytes != null)
+                    trip!.mlabUsage[key] = (trip!.mlabUsage[key] ?? 0) + bytes;
+                }
+                count += results.length;
+                latest = results.at(-1) ?? latest;
+                trip!.mlab.status = results.every(r => r.success)
+                  ? 'complete'
+                  : 'incomplete';
+              } finally {
+                clearTimeout(windowTimer);
+                probeAbort = null;
+                activity = 'idle';
+                window.mlabFinishedAt = Date.now();
+                lastHeavyEnd = Date.now();
+                await persist();
+              }
+            } else
+              await record('reference_unavailable', {
+                reason: 'window_expired',
+                roundId: plan.roundId,
+              });
+          }
+          await wait(
+            Math.min(1000, Math.max(1, window.endAt - Date.now())),
+            workerWake.signal,
+          );
+          continue;
+        }
+        if (window?.admitted && !window.finished && now >= window.endAt) {
+          await releaseRoundWindow(now);
+        }
       }
       const heavyAt = Math.max(
         lastHeavyEnd,
@@ -1249,7 +1642,11 @@ async function loop(signal: AbortSignal) {
       if (paperReady.skipped.length) await persist();
       const paperCandidate = paperReady.ready.find(
         job =>
-          trip!.nextUploadAt - now >= job.timeoutMs + 2000 &&
+          (modern
+            ? nextWindowDeadline(trip!.roundPlan, now)
+            : trip!.nextUploadAt) -
+            now >=
+            job.timeoutMs + 2000 &&
           (job.type === 'traceroute' || wifi!.validated) &&
           (job.type !== 'cdn_fetch' || heavyReady),
       );
@@ -1262,6 +1659,7 @@ async function loop(signal: AbortSignal) {
         await persist();
       }
       if (
+        !modern &&
         trip!.mlab &&
         !trip!.mlab.reserved &&
         (trip!.mlab.dueAt ?? Infinity) <= now &&
@@ -1290,7 +1688,10 @@ async function loop(signal: AbortSignal) {
               store.saveSnapshot(id, snapshot!),
             );
             if (ended()) abortProbe(trip?.reason ?? 'trip_ended');
-            else if (rotating || Date.now() >= trip!.nextUploadAt) {
+            else if (
+              !modern &&
+              (rotating || Date.now() >= trip!.nextUploadAt)
+            ) {
               beginRotation();
               abortProbe('segment_boundary');
             }
@@ -1345,7 +1746,7 @@ async function loop(signal: AbortSignal) {
                 'diagnostics',
                 job.type === 'dns_resolver'
                   ? PAPER_DNS_LIMIT
-                  : requestedPayload('traceroute', config()),
+                  : requestedPayload(job.type, config()),
               );
         increment(health().expected, job.type);
         targetHealth(job).expected++;
@@ -1369,7 +1770,7 @@ async function loop(signal: AbortSignal) {
         let returned = false;
         try {
           targetHealth(job).started++;
-          result = await probe(job.type, job.scheduledAt, job);
+          result = await dispatchProbe(job.type, job.scheduledAt, job);
           returned = true;
           if (result) targetHealth(job).completed++;
           else targetHealth(job).skipped++;
@@ -1389,8 +1790,32 @@ async function loop(signal: AbortSignal) {
       }
       const candidate = lightCandidate;
       if (candidate) {
-        const slot = takeDue(trip!.due[candidate]!, now, INTERVALS[candidate])!;
+        const slot = modern
+          ? takeRoundDue(
+              candidate,
+              trip!.due[candidate]!,
+              now,
+              trip!.roundPlan,
+              suite,
+            )
+          : takeDue(trip!.due[candidate]!, now, INTERVALS[candidate])!;
         trip!.due[candidate] = slot.next;
+        if (slot.scheduledAt == null) {
+          if (slot.skipped) {
+            increment(health().expected, candidate, slot.skipped);
+            increment(
+              health().skips,
+              `busy_deadline:${candidate}`,
+              slot.skipped,
+            );
+            await record('probe_skipped', {
+              type: candidate,
+              count: slot.skipped,
+              reason: 'busy_deadline',
+            });
+          }
+          continue;
+        }
         increment(health().expected, candidate, slot.skipped + 1);
         if (slot.skipped) {
           increment(health().skips, `busy_deadline:${candidate}`, slot.skipped);
@@ -1405,7 +1830,7 @@ async function loop(signal: AbortSignal) {
           reserve(trip!, 'diagnostics', requestedPayload(candidate, config()))
         ) {
           await persist();
-          await probe(candidate, slot.scheduledAt);
+          await dispatchProbe(candidate, slot.scheduledAt);
         } else {
           increment(health().skips, `allowance:${candidate}`);
           await record('probe_skipped', {
@@ -1416,6 +1841,24 @@ async function loop(signal: AbortSignal) {
         continue;
       }
       if (paper) {
+        if (modern) {
+          const deadlines = [
+            trip!.nextUploadAt,
+            nextWindowDeadline(trip!.roundPlan, now),
+            ...Object.values(trip!.due),
+            ...paperJobs(
+              trip!.paperSchedule!.anchorAt,
+              trip!.paperSchedule!.roundIndex,
+            )
+              .filter(
+                j =>
+                  !trip!.paperSchedule!.completed.includes(j.key) &&
+                  j.scheduledAt > now,
+              )
+              .map(j => j.scheduledAt),
+          ];
+          if (await tryIdleUpload(Math.min(...deadlines))) continue;
+        }
         await wait(1000, workerWake.signal);
         continue;
       }
@@ -1445,7 +1888,7 @@ async function loop(signal: AbortSignal) {
         await persist();
         if (type) {
           increment(health().expected, type);
-          await probe(type, pending.scheduledAt);
+          await dispatchProbe(type, pending.scheduledAt);
         }
         if (!pending.directions.length) {
           trip!.pendingTransferPair = undefined;
@@ -1453,6 +1896,24 @@ async function loop(signal: AbortSignal) {
         }
         await persist();
         continue;
+      }
+      if (modern) {
+        const deadlines = [
+          trip!.nextUploadAt,
+          nextWindowDeadline(trip!.roundPlan, now),
+          ...Object.values(trip!.due),
+          ...paperJobs(
+            trip!.paperSchedule!.anchorAt,
+            trip!.paperSchedule!.roundIndex,
+          )
+            .filter(
+              j =>
+                !trip!.paperSchedule!.completed.includes(j.key) &&
+                j.scheduledAt > now,
+            )
+            .map(j => j.scheduledAt),
+        ];
+        if (await tryIdleUpload(Math.min(...deadlines))) continue;
       }
       await wait(1000, workerWake.signal);
     }
@@ -1462,6 +1923,18 @@ async function loop(signal: AbortSignal) {
   try {
     await worker();
   } finally {
+    setExclusiveNetworkWindow(null);
+    const finalWindow = trip?.roundPlan?.window;
+    if (finalWindow?.admitted && !finalWindow.finished) {
+      finalWindow.finished = true;
+      finalWindow.releasedAt = Date.now();
+      await record('round_window_released', {
+        roundId: trip!.roundPlan!.roundId,
+        ...finalWindow,
+        interrupted: true,
+        reason: trip?.reason ?? 'trip_ended',
+      });
+    }
     if (boundaryTimer !== undefined) clearTimeout(boundaryTimer);
     if (graceTimer !== undefined) clearTimeout(graceTimer);
     cancel();

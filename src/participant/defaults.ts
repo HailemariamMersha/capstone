@@ -1,3 +1,4 @@
+import { SUITE } from '../config/suite';
 import { DEFAULT_SESSION_CONFIG } from '../sessions/config';
 import config from '../config/public.json';
 import type { MeasurementConfig } from '../sessions/types';
@@ -6,17 +7,17 @@ export const participantDefaults: MeasurementConfig = {
   httpEnabled: false,
   maxDurationMs: 600000,
   maxPayloadBytes: 100 * 1024 * 1024,
-  minimumBatteryPercent: 15,
+  minimumBatteryPercent: SUITE.allowances.batteryFloorPercent,
   serverUrl: config.probeUrl,
-  icmpHost: 'google.com',
+  icmpHost: SUITE.light.icmpHost,
   icmpBurstEnabled: true,
   tcpEnabled: true,
-  tcpServerUrl: 'https://google.com',
+  tcpServerUrl: `https://${SUITE.light.tcpHost}:${SUITE.light.tcpPort}`,
   tracerouteHost: 'google.com',
-  tracerouteMaxHops: 10,
+  tracerouteMaxHops: SUITE.traceroute.maxHops,
   udpHost: config.udpHost,
   udpPort: config.udpPort,
-  diagnosticsIntervalMs: 60000,
+  diagnosticsIntervalMs: SUITE.light.intervalMs,
   collectorVersion: config.collectorVersion,
   probeRegion: config.probeRegion,
 };

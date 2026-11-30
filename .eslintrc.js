@@ -1,5 +1,15 @@
 module.exports = {
   root: true,
-  ignorePatterns: ['android/**/build/**', 'android/**/.cxx/**', 'dashboard/**'],
+  ignorePatterns: [
+    'build/**',
+    'output/**',
+    'exports/**',
+    'datasets/**',
+    'private-data/**',
+    '**/.venv/**',
+    'android/**/build/**',
+    'android/**/.cxx/**',
+    'dashboard/**',
+  ],
   extends: '@react-native',
 };

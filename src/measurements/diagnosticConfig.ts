@@ -1,10 +1,11 @@
+import { SUITE } from '../config/suite.ts';
 import type { MeasurementConfig } from '../sessions/types';
 import type { ProbeType } from './types';
 
-export const ICMP_SAMPLE_COUNT = 10;
-export const SAMPLE_INTERVAL_MS = 250;
-export const UDP_SAMPLE_COUNT = 20;
-export const UDP_PACKET_BYTES = 128;
+export const ICMP_SAMPLE_COUNT = SUITE.light.icmpCount;
+export const SAMPLE_INTERVAL_MS = SUITE.light.sampleSpacingMs;
+export const UDP_SAMPLE_COUNT = SUITE.light.udpCount;
+export const UDP_PACKET_BYTES = SUITE.light.udpBytes;
 export const BASELINE_SAMPLE_COUNT = 3;
 export const LOADED_SAMPLE_LIMIT = 20;
 
@@ -15,16 +16,21 @@ export function requestedPayload(
 ): number {
   switch (type) {
     case 'cdn_fetch':
-      return 512 * 1024;
+      return SUITE.cdn.limitBytes;
     case 'dns_resolver':
-      return 16 * 1024;
+      return SUITE.resolver.limitBytes;
     case 'speedchecker_latency':
       return 0;
     case 'speedchecker_download':
     case 'speedchecker_upload':
       return 50000000;
     case 'traceroute':
-      return (config.tracerouteMaxHops ?? 20) * 3 * 32 * 2;
+      return (
+        (config.tracerouteMaxHops ?? SUITE.traceroute.maxHops) *
+        SUITE.traceroute.probesPerHop *
+        SUITE.traceroute.probeBytes *
+        2
+      );
     case 'ndt7_download':
     case 'ndt7_upload':
       return config.referenceByteThreshold ?? 0;

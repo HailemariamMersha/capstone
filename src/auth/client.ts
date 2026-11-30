@@ -1,3 +1,4 @@
+import { researchFetch } from '../sync/nativeHttp';
 import 'react-native-url-polyfill/auto';
 import 'react-native-get-random-values';
 import 'fast-text-encoding';
@@ -46,20 +47,67 @@ export const configured = Boolean(
     configuration.supabasePublishableKey &&
     configuration.apiUrl,
 );
+// A credential refresh belongs to the same bounded upload opportunity as its
+// API request. Concurrent auth waiters use the earliest active deadline; a
+// cancelled refresh is recoverable and never releases a probe before cleanup.
+const apiAuthSignals = new Set<AbortSignal>();
+const authTransports = new Set<Promise<Response>>();
+async function boundedCredentials<T>(
+  action: () => Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  apiAuthSignals.add(signal);
+  const work = Promise.resolve().then(action);
+  // Supabase can retain a JS backoff after cancellation. Keep its aborted scope
+  // until that action settles, so a later retry cannot dispatch during probes.
+  work.then(
+    () => apiAuthSignals.delete(signal),
+    () => apiAuthSignals.delete(signal),
+  );
+  let cancel!: () => void;
+  const stopped = new Promise<never>((_resolve, reject) => {
+    cancel = () => reject(new Error('Upload opportunity ended; retry pending'));
+    signal.aborted ? cancel() : signal.addEventListener('abort', cancel);
+  });
+  try {
+    return await Promise.race([work, stopped]);
+  } catch (error) {
+    if (signal.aborted) await Promise.allSettled([...authTransports]);
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', cancel);
+  }
+}
 export const auth = createClient(
   configuration.supabaseUrl || 'https://unconfigured.supabase.co',
   configuration.supabasePublishableKey || 'unconfigured',
   {
     global: {
       fetch: async (input, init) => {
-        const requestDeadline = deadline(10000, init?.signal);
+        const combined = new AbortController();
+        const parents = [
+          ...apiAuthSignals,
+          ...(init?.signal ? [init.signal] : []),
+        ];
+        const cancel = () => combined.abort();
+        parents.forEach(parent =>
+          parent.aborted ? cancel() : parent.addEventListener('abort', cancel),
+        );
+        const requestDeadline = deadline(10000, combined.signal);
+        let pending: Promise<Response> | undefined;
         try {
-          return await fetch(input, {
+          pending = researchFetch(String(input), {
             ...init,
             signal: requestDeadline.signal,
           });
+          authTransports.add(pending);
+          return await pending;
         } finally {
+          if (pending) authTransports.delete(pending);
           requestDeadline.dispose();
+          parents.forEach(parent =>
+            parent.removeEventListener('abort', cancel),
+          );
         }
       },
     },
@@ -242,16 +290,19 @@ export async function api<T>(
 ): Promise<T> {
   if (options.signal?.aborted)
     throw new Error('Upload opportunity ended; retry pending');
-  const initial = await validSession(owner);
-  if (options.signal?.aborted)
-    throw new Error('Upload opportunity ended; retry pending');
   const requestDeadline = deadline(15000, options.signal);
   const controller = requestDeadline;
   try {
+    const initial = await boundedCredentials(
+      () => validSession(owner),
+      controller.signal,
+    );
+    if (controller.signal.aborted)
+      throw new Error('Upload opportunity ended; retry pending');
     let response: Response;
     const request = (token: string) => {
       observer?.dispatched?.();
-      return fetch(`${configuration.apiUrl}/api/v2${path}`, {
+      return researchFetch(`${configuration.apiUrl}/api/v2${path}`, {
         ...options,
         signal: controller.signal,
         headers: {
@@ -272,7 +323,10 @@ export async function api<T>(
       !controller.signal.aborted &&
       !options.signal?.aborted
     ) {
-      const refreshed = await validSession(initial.user.id, true);
+      const refreshed = await boundedCredentials(
+        () => validSession(initial.user.id, true),
+        controller.signal,
+      );
       if (controller.signal.aborted || options.signal?.aborted)
         throw new Error('Upload opportunity ended; retry pending');
       response = await request(refreshed.access_token);

@@ -1,3 +1,4 @@
+import { SUITE } from '../config/suite';
 import type { MeasurementStore, SyncRecord } from '../storage/types';
 import {
   acquireActivity,
@@ -8,6 +9,8 @@ import { fingerprint, uploadKey, syncVersion } from './transport';
 
 export interface SyncRunOptions {
   deadline?: number;
+  /** Collector-owned idle steps; each network request is resumable. */
+  maxRequests?: number;
   signal?: AbortSignal;
   onProgress?: (records: number, segments: number) => void;
 }
@@ -31,8 +34,14 @@ export interface SyncDependencies {
   sessionFilter?: (
     session: import('../sessions/types').SessionRecord,
   ) => boolean;
-  beforeSessions?: (signal: AbortSignal) => Promise<void>;
-  afterSessions?: (signal: AbortSignal) => Promise<void>;
+  beforeSessions?: (
+    signal: AbortSignal,
+    request: SyncDependencies['request'],
+  ) => Promise<void>;
+  afterSessions?: (
+    signal: AbortSignal,
+    request: SyncDependencies['request'],
+  ) => Promise<void>;
   store: MeasurementStore;
   identity(): Promise<{ owner: string; mobileUploads: boolean } | null>;
   network(): Promise<{ connected: boolean; wifi: boolean }>;
@@ -68,13 +77,37 @@ export function createAccountSync(deps: SyncDependencies) {
     const deadline = options.deadline ?? deps.now() + 25000;
     const timeout = setTimeout(cancel, Math.max(0, deadline - deps.now()));
     const available = () => !signal.aborted && deps.now() < deadline;
+    let requests = 0;
+    async function request<T>(
+      path: string,
+      body: unknown,
+      owner: string,
+      method?: string,
+      requestSignal?: AbortSignal,
+    ): Promise<T> {
+      if (requests >= (options.maxRequests ?? Infinity))
+        throw Object.assign(new Error('Idle upload step complete'), {
+          code: 'STEP_COMPLETE',
+        });
+      requests++;
+      return deps.request<T>(path, body, owner, method, requestSignal);
+    }
     try {
       await deps.store.initialize(false);
-      if (!available() || (await deps.store.hasActiveSession()))
+      if (
+        !available() ||
+        ((!deps.tripWindow || options.maxRequests !== 1) &&
+          (await deps.store.hasActiveSession()))
+      )
         return { ...result, pending: true, outcome: 'deferred' };
       const identity = await deps.identity();
       if (!identity || !available()) return { ...result, outcome: 'deferred' };
       const { owner, mobileUploads } = identity;
+      const retryAt = Number(
+        (await deps.store.getUploadState?.(owner, uploadKey('retry-at'))) ?? 0,
+      );
+      if (retryAt > deps.now())
+        return { ...result, pending: true, outcome: 'deferred', retryAt };
       const sessions = (await deps.store.accountSessions(owner))
         .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
         .filter(
@@ -96,7 +129,7 @@ export function createAccountSync(deps: SyncDependencies) {
           );
         return { ...result, outcome: 'deferred' };
       }
-      await deps.beforeSessions?.(signal);
+      await deps.beforeSessions?.(signal, request);
       for (const s of sessions) {
         if (!available()) break;
         if (!(await deps.store.uploadReady(owner, s.id))) continue;
@@ -132,7 +165,7 @@ export function createAccountSync(deps: SyncDependencies) {
             );
           cachedManifest = receipt?.hash === hash;
           if (!cachedManifest) {
-            await deps.request(
+            await request(
               `/sessions/${s.id}/manifest`,
               manifest,
               owner,
@@ -146,7 +179,9 @@ export function createAccountSync(deps: SyncDependencies) {
           // Until a server advertises v2 the old 50-record contract remains valid.
           const batchLimit = Math.min(
             await deps.store.uploadBatchLimit(owner, s.id),
-            (await syncVersion(deps.store, owner)) >= 2 ? 200 : 50,
+            (await syncVersion(deps.store, owner)) >= 2
+              ? SUITE.upload.maxRecords
+              : Math.min(50, SUITE.upload.maxRecords),
           );
           stage = 'records';
           while (available()) {
@@ -161,7 +196,7 @@ export function createAccountSync(deps: SyncDependencies) {
                 : r,
             );
             if (!attempted.length || !available()) break;
-            const response = await deps.request<{
+            const response = await request<{
               acknowledged: { type: string; id: string; version: number }[];
             }>(
               `/sessions/${s.id}/records`,
@@ -189,7 +224,7 @@ export function createAccountSync(deps: SyncDependencies) {
           }
           stage = 'complete';
           if (available()) {
-            const receipt = await deps.request<{
+            const receipt = await request<{
               complete: boolean;
               missing?: { type: string; id: string; version: number }[];
             }>(`/sessions/${s.id}/complete`, {}, owner, 'POST', signal);
@@ -216,6 +251,11 @@ export function createAccountSync(deps: SyncDependencies) {
             );
           } else await deps.store.setUploadStatus(owner, s.id, 'Saved locally');
         } catch (error) {
+          if ((error as { code?: string })?.code === 'STEP_COMPLETE') {
+            await deps.store.setUploadStatus(owner, s.id, 'Saved locally');
+            result.pending = true;
+            break;
+          }
           if (signal.aborted) {
             await deps.store.setUploadStatus(owner, s.id, 'Saved locally');
             break;
@@ -276,12 +316,14 @@ export function createAccountSync(deps: SyncDependencies) {
       }
       result.pending = result.completed < sessions.length;
       if (available() && result.outcome !== 'failed')
-        await deps.afterSessions?.(signal);
+        await deps.afterSessions?.(signal, request);
       if (signal.aborted) result.outcome = 'cancelled';
       else if (result.outcome !== 'failed')
         result.outcome = result.pending ? 'pending' : 'complete';
       return result;
     } catch (error) {
+      if ((error as { code?: string })?.code === 'STEP_COMPLETE')
+        return { ...result, pending: true, outcome: 'pending' };
       if (!signal.aborted) throw error;
       return { ...result, outcome: 'cancelled', pending: true };
     } finally {

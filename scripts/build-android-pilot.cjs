@@ -102,7 +102,7 @@ try {
       '--experimental-strip-types',
       '--input-type=module',
       '-e',
-      "import {PAPER_REGISTRY} from './src/measurements/paperSuite.ts'; process.stdout.write(JSON.stringify(PAPER_REGISTRY))",
+      "import {PAPER_REGISTRY} from './src/measurements/paperSuite.ts'; import {SUITE,configHash} from './src/config/suite.ts'; process.stdout.write(JSON.stringify({...PAPER_REGISTRY,suite:SUITE,bundledConfigHash:configHash(SUITE)}))",
     ]),
   );
   if (JSON.stringify(packagedRegistry) !== JSON.stringify(sourceRegistry))
@@ -110,8 +110,8 @@ try {
       'Packaged paper target registry differs from the shared source',
     );
   if (
-    !extracted.stdout.includes(Buffer.from('paper-core-v1')) ||
-    !extracted.stdout.includes(Buffer.from('flight-paper-core-2026-11-25'))
+    !extracted.stdout.includes(Buffer.from('paper-core-v2')) ||
+    !extracted.stdout.includes(Buffer.from('flight-paper-core-2026-11-29'))
   )
     throw new Error(
       'Paper policy or suite version missing from packaged JavaScript',
@@ -127,7 +127,29 @@ try {
   const apk = path.join(out, apkName);
   fs.copyFileSync(builtApk, apk);
   const bytes = fs.readFileSync(apk);
+  const resolvedSuite = {
+    ...sourceRegistry.suite,
+    environment: {
+      probeUrl: config.probeUrl,
+      udpHost: config.udpHost,
+      udpPort: config.udpPort,
+      probeRegion: config.probeRegion,
+    },
+  };
+  const canonical = JSON.stringify(resolvedSuite, (_key, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map(key => [key, value[key]]),
+        )
+      : value,
+  );
   const manifest = {
+    suiteConfigVersion: sourceRegistry.suite.configVersion,
+    suiteConfigHash: sha(canonical),
+    bundledSuiteConfigHash: sourceRegistry.bundledConfigHash,
+    mlabProfile: sourceRegistry.suite.mlab.profile,
     sourceCommit,
     sourceDirty,
     package: 'com.labpracticeapp.flightpilot',

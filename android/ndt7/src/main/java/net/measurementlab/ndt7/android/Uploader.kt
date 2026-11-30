@@ -23,7 +23,7 @@ class Uploader(private val cbRegistry: CallbackRegistry, private val executor: E
     @Volatile private var phase = "connecting"
     override fun onOpen(webSocket: WebSocket, response: Response) {
         if (done.get()) { webSocket.cancel(); return }
-        startTime = currentTimeInMicroseconds(); previous = startTime; cbRegistry.onOpen()
+        startTime = currentTimeInMicroseconds(); previous = startTime; cbRegistry.onOpen(); cbRegistry.transport(TransportObservation("opened", "transferring", 0))
         phase = "transferring"
         executor.submit { createBytePayloads(webSocket) }
     }
@@ -46,7 +46,7 @@ class Uploader(private val cbRegistry: CallbackRegistry, private val executor: E
     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
         cbRegistry.transport(TransportObservation("transport_failure", phase, webSocket.queueSize(),
             httpStatus=response?.code, failureCategory=transportFailureCategory(t)))
-        finish("network")
+        finish(if (response?.code == 429) "rate_limit" else "network")
     }
     @Synchronized fun beginUpload(url: String, httpClient: OkHttpClient?) {
         if (!done.get()) socket = SocketFactory.establishSocketConnection(url, httpClient, this)
@@ -60,6 +60,7 @@ class Uploader(private val cbRegistry: CallbackRegistry, private val executor: E
                     bytes = PayloadTransformer.performDynamicTuning(bytes, ws.queueSize(), totalBytesSent)
                     if (cbRegistry.byteLimit != null && totalBytesSent + bytes.size > cbRegistry.byteLimit) { finish("data_threshold"); return }
                     if (ws.queueSize() + bytes.size < 16 * 1024 * 1024) {
+                        if (cbRegistry.pairBudget?.reserveSend(bytes.size.toLong()) == false) { finish("data_threshold"); return }
                         if (!ws.send(bytes)) { finish("network"); return }
                         totalBytesSent += bytes.size
                     }

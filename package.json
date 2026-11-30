@@ -23,7 +23,10 @@
     "baseline:verify": "node --experimental-strip-types --no-warnings scripts/baseline/verify.mjs",
     "skymeasure:configure": "node scripts/configure-skymeasure.cjs",
     "skymeasure:docs": "node scripts/skymeasure-docs.cjs",
-    "uploads:size": "node scripts/measurements/upload-sizing.cjs"
+    "uploads:size": "node scripts/measurements/upload-sizing.cjs",
+    "suite:check": "node --experimental-strip-types --no-warnings scripts/suite-config.cjs",
+    "suite:docs": "node --experimental-strip-types --no-warnings scripts/suite-config.cjs --docs",
+    "uploads:report": "node scripts/measurements/upload-report.cjs"
   },
   "dependencies": {
     "@dr.pogodin/react-native-fs": "2.40.3",

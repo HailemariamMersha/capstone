@@ -41,6 +41,13 @@ class TracerouteModule(context: ReactApplicationContext) : ReactContextBaseJavaM
 
     @ReactMethod
     fun trace(runId: String, host: String, maxHops: Int, probesPerHop: Int, promise: Promise) {
+        traceWithOptions(runId, host, maxHops, probesPerHop, "udp", 1000, 45000, 32, promise)
+    }
+    @ReactMethod
+    fun traceWithOptions(runId: String, host: String, maxHops: Int, probesPerHop: Int, protocol: String, timeoutMs: Int, deadlineMs: Int, probeBytes: Int, promise: Promise) {
+        if (protocol !in listOf("icmp", "udp") || timeoutMs !in 100..3000 || deadlineMs !in 1000..90000 || probeBytes !in 32..128) {
+            promise.reject("invalid_config", "Invalid trace policy"); return
+        }
         if (!Regex("^[a-zA-Z0-9:][a-zA-Z0-9.:-]{0,252}$").matches(host) ||
             maxHops !in 1..30 || probesPerHop !in 1..3 || runId.length !in 1..128) {
             promise.reject("invalid_config", "Invalid traceroute target or limits.")
@@ -54,16 +61,16 @@ class TracerouteModule(context: ReactApplicationContext) : ReactContextBaseJavaM
         run.job = scope.launch {
             try {
                 if (run.cancelled.get()) throw CancellationException()
-                withTimeout(45_000L) {
+                withTimeout(deadlineMs.toLong()) {
                     Tracer(
                         host = host,
-                        probeType = ProbeType.UDP,
+                        probeType = if (protocol == "icmp") ProbeType.ICMP else ProbeType.UDP,
                         traceStrategy = TraceStrategy.Stepped(
                             maxHops = maxHops, probesPerHop = probesPerHop, concurrency = 1
                         ),
                         portStrategy = PortStrategy.Sequential(start = 33434),
-                        probeSize = ProbeSize.Static(32),
-                        timeout = 1000
+                        probeSize = ProbeSize.Static(probeBytes),
+                        timeout = timeoutMs
                     ).trace { hop, probe ->
                         val row = encodeLibraryProbe(hop, probe)
                         synchronized(run.samples) {

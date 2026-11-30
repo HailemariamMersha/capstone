@@ -58,3 +58,7 @@ patch list/version, run `:ndt7:testReleaseUnitTest`, the TypeScript tests and an
 Android build. Compare any upstream update explicitly; do not replace sources
 without reviewing cancellation, receiver accounting and routing. Mock tests
 are not proof of public-service or real-flight measurement accuracy.
+
+## 0.2.2-skymeasure.4 (2026-11-30)
+
+Adds one shared binary-payload budget across download and upload, conservatively charges queued uploads, and retains receive-message overshoot. Installation-scoped quota reservations are persisted by the Android adapter before traffic; unknown interrupted reservations are not refunded. Server ConnectionInfo.UUID and exact socket-open/finish times are promoted without exposing signed Locate URLs. Discovery/server rate-limit outcomes do not retry the same opportunity. The independent sixty-second watchdog and confirmed native cleanup remain. BudgetPolicyTest exercises shared accounting, rolling expiry, clock rollback and orphan reservations.

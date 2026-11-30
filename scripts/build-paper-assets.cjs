@@ -16,7 +16,9 @@ const json = execFileSync(
     '-e',
     `import {PAPER_REGISTRY} from ${JSON.stringify(
       moduleUrl,
-    )};process.stdout.write(JSON.stringify(PAPER_REGISTRY));`,
+    )};import {SUITE,configHash} from ${JSON.stringify(
+      pathToFileURL(path.join(root, 'src/config/suite.ts')).href,
+    )};process.stdout.write(JSON.stringify({...PAPER_REGISTRY,suite:SUITE,bundledConfigHash:configHash(SUITE)}));`,
   ],
   { encoding: 'utf8' },
 );

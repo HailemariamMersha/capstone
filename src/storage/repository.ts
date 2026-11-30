@@ -1,3 +1,4 @@
+import { SUITE } from '../config/suite';
 import { Buffer } from 'buffer';
 import {
   SCHEMA,
@@ -605,7 +606,7 @@ export function createRepository(
           JSON.stringify({ installationId, records: [] }),
           'utf8',
         );
-        const targetBytes = 512 * 1024;
+        const targetBytes = SUITE.upload.decodedTargetBytes;
         for (const row of candidates) {
           const entityId = String(row.entity_id);
           let payload: Record<string, unknown>;

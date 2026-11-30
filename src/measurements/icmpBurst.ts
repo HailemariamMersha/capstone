@@ -39,6 +39,15 @@ export async function runIcmpBurst(
       await pause(SAMPLE_INTERVAL_MS, signal);
     }
   }
+  const addresses = [
+    ...new Set(
+      samples
+        .map(s => s.packet?.resolvedAddress)
+        .filter(
+          (a): a is string => typeof a === 'string' && /^[0-9.]+$/.test(a),
+        ),
+    ),
+  ];
   const summary = latencySummary(samples);
   const complete = !signal.aborted && samples.length === ICMP_SAMPLE_COUNT;
   const validOutcomes = samples.every(
@@ -50,6 +59,7 @@ export async function runIcmpBurst(
     timestamp: samples[0]?.timestamp ?? attempt.timestamp,
     method: 'icmp_echo_burst',
     targetHost: host,
+    resolvedAddress: addresses.length === 1 ? addresses[0] : null,
     durationMs: performance.now() - started,
     value: success ? summary.medianMs : null,
     success,
