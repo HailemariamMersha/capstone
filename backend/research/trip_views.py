@@ -18,6 +18,7 @@ from .presentation import readable, evidence_response
 from .read_cache import cached
 from .history_reset import epoch_ms
 from .trip_summary import summaries
+from .mlab_usage import trip_usage
 from .outcomes import failed, interrupted, outcome as measurement_outcome
 
 router = APIRouter()
@@ -124,7 +125,7 @@ def control_view(db, trip):
         .where(Record.session_id.in_(ids), Record.kind == 'event', Record.event_kind.in_([
             'flight_detection', 'collector_gap', 'upload_pause', 'collector_upload_request',
             'collector_heartbeat', 'probe_skipped', 'segment_health', 'collector_segment_health', 'transfer_disabled',
-            'round_plan','round_window_admission','round_window_started','round_window_released']))
+            'round_plan','round_window_admission','round_window_started','round_window_released','mlab_frequency_snapshot']))
         .order_by(Record.timestamp, Record.id))
     detections, window_events = [], []
     for rid, timestamp, kind, detail in rows:
@@ -133,8 +134,8 @@ def control_view(db, trip):
         if at is None: at = epoch_ms(timestamp)
         if at is None: continue
         latest = max(latest, at)
-        if kind.startswith('round_'):
-            window_events.append({'kind':kind,'details':d})
+        if kind=='mlab_frequency_snapshot' or kind.startswith('round_'):
+            window_events.append({'id':rid,'timestamp':timestamp,'kind':kind,'details':d})
         if kind == 'flight_detection':
             detections.append((at, d, rid))
         elif kind in ('collector_gap', 'upload_pause'):
@@ -194,13 +195,15 @@ def control_view(db, trip):
                 events.append({'id':w['windowId'],'at':begin,'end':stop,'kind':'mlab_window','reason':w.get('status'),'roundId':w.get('roundId')})
             for key,column in [('icmp_burst','excludedIcmpBursts'),('udp_echo','excludedUdpBursts'),('tcp_connect','excludedTcpAttempts')]:
                 planned_exclusions[key] += w.get(column) or 0
+    from .protocol_bundle import quota_view
+    ledger = quota_view(window_events)
     covered = subtract(collection, blockers)
     return {'events': sorted(events, key=lambda e: (e['at'], e['id'])), 'segments': segments,
         'health': {'observedCollectionMs': sum(b-a for a, b in covered), 'coverageIsEstimate': True,
             'reportedDurationMs': max(0, end-trip.raw['startedAt']),
             'lastObservedAt': latest, 'gapCount': sum(e['kind']=='collector_gap' for e in events),
             'gapMs': sum(e.get('durationMs', 0) for e in events if e['kind']=='collector_gap'),
-            'uploadRetries': retries, 'skippedProbes': skipped, 'plannedExclusions':planned_exclusions,'windows':windows, 'powerObservations': battery[::max(1, len(battery)//1000)]}}
+            'mlabQuota':ledger,'uploadRetries': retries, 'skippedProbes': skipped, 'plannedExclusions':planned_exclusions,'windows':windows, 'powerObservations': battery[::max(1, len(battery)//1000)]}}
 
 
 def detail_model(db, trip):
@@ -215,7 +218,7 @@ def detail_model(db, trip):
         for protocol in summary['protocols']:protocol['medianMbps']=statistics.median(values[protocol['type']]) if protocol['type'] in values else None
         controls['health']['timingExcluded'] = sum(p.get('timingExcluded', 0) for p in summary['protocols'])
         return {'summary': summary, **controls}
-    statistics_view = cached(db, f'trip:{trip.id}:detail:round-v2', f'trip:{trip.id}', compute, lifetime=3600)
+    statistics_view = cached(db, f'trip:{trip.id}:detail:hourly-v3', f'trip:{trip.id}', compute, lifetime=3600)
     return {**compact_items(db, [trip])[0], **statistics_view,
             'configuration': {k:trip.raw.get(k) for k in ('configVersion','configHash','policyVersion','measurementSuiteVersion','suiteConfig')}}
 
@@ -264,15 +267,19 @@ def timeline(trip_id: str, request: Request, maxPoints: int=Query(2000, ge=100, 
 
 @router.get('/research/trips/{trip_id}/evidence')
 def evidence(trip_id: str, request: Request, layer: str=Query('measurements', pattern='^(measurements|samples|events)$'),
-             protocol: str='', targetId: str=Query('', max_length=100), cdnProvider: str=Query('', max_length=100), outcome: str=Query('', pattern='^(|success|failure|timeout|interrupted|skipped)$'),
+             protocol: str='', targetRole: str=Query('',pattern='^(|primary|fixed_control|unclassified)$'), targetHost: str=Query('',max_length=253), targetId: str=Query('', max_length=100), cdnProvider: str=Query('', max_length=100), outcome: str=Query('', pattern='^(|success|failure|timeout|interrupted|skipped)$'),
              offset: int=Query(0, ge=0), limit: int=Query(50, ge=1, le=200),
              a=Depends(researcher), db: Session=Depends(database)):
-    get_trip(db, trip_id)
+    trip=get_trip(db, trip_id)
+    from .targets import filter_expressions
+    role_expression,host_expression=filter_expressions(trip.raw.get('suiteConfig'))
     ids = select(TripSegment.session_id).where(TripSegment.trip_id == trip_id)
     if layer == 'samples':
-        query=select(Sample, Record.timestamp, Record.protocol, Record.raw['targetHost']).join(Record,
+        query=select(Sample, Record.timestamp, Record.protocol, host_expression,role_expression,func.coalesce(Record.raw['targetPort'],Record.raw['details']['targetPort'],Record.raw['raw']['request']['port'])).join(Record,
             and_(Record.session_id==Sample.session_id, Record.id==Sample.measurement_id, Record.kind=='measurement')).where(Sample.session_id.in_(ids))
         if protocol: query=query.where(Record.protocol==protocol)
+        if targetRole: query=query.where(role_expression==targetRole)
+        if targetHost: query=query.where(host_expression==targetHost)
         if targetId: query=query.where(Record.raw['targetId'].as_string()==targetId)
         if cdnProvider: query=query.where(Record.raw['paper']['provider'].as_string()==cdnProvider)
         if outcome=='timeout': query=query.where(Sample.outcome=='timeout')
@@ -281,13 +288,15 @@ def evidence(trip_id: str, request: Request, layer: str=Query('measurements', pa
         elif outcome=='interrupted': query=query.where(Sample.outcome.in_(['cancelled','interrupted']))
         total=db.scalar(select(func.count()).select_from(query.subquery()))
         items=[{'sessionId': s.session_id, 'measurementId': s.measurement_id, 'phase': s.phase, 'ordinal': s.ordinal,
-                'timestamp': raw.get('timestamp') or timestamp, 'protocol': kind, 'target': target,
+                'timestamp': raw.get('timestamp') or timestamp, 'protocol': kind, 'target': target,'targetHost':target,'targetRole':role,'targetPort':port,
                 'sequence': s.sequence, 'hop': s.hop, 'rttMs': s.rtt_ms, 'outcome': s.outcome, **raw}
-               for s,timestamp,kind,target in db.execute(query.order_by(Record.timestamp, Sample.ordinal).offset(offset).limit(limit))
+               for s,timestamp,kind,target,role,port in db.execute(query.order_by(Record.timestamp, Sample.ordinal).offset(offset).limit(limit))
                for raw in [readable(s.raw)]]
     else:
         query=select(Record).where(Record.session_id.in_(ids), Record.kind==('event' if layer=='events' else 'measurement'))
         if protocol: query=query.where(Record.protocol==protocol)
+        if targetRole: query=query.where(role_expression==targetRole)
+        if targetHost: query=query.where(host_expression==targetHost)
         if targetId: query=query.where(Record.raw['targetId'].as_string()==targetId)
         if cdnProvider: query=query.where(Record.raw['paper']['provider'].as_string()==cdnProvider)
         if outcome=='success': query=query.where(Record.success.is_(True))
@@ -328,7 +337,7 @@ def export_snapshot(engine):
 
 
 @router.get('/research/trips/{trip_id}/export')
-def export_trip(trip_id: str, format: str=Query('json', pattern='^(json|csv)$'), a=Depends(researcher), db: Session=Depends(database)):
+def export_trip(trip_id: str, format: str=Query('json', pattern='^(json|csv|zip)$'), includeRaw: bool=False, a=Depends(researcher), db: Session=Depends(database)):
     trip=get_trip(db, trip_id)
     # Export holds its own DB lifetime; request dependencies may close before a
     # streaming response finishes. Only one segment is materialized at a time.
@@ -338,8 +347,11 @@ def export_trip(trip_id: str, format: str=Query('json', pattern='^(json|csv)$'),
             saved=get_trip(export_db, trip_id)
             receipt=compact_items(export_db,[saved])[0]
             rows=links(export_db, trip_id)
-            if format=='json':
-                yield json.dumps({'exportVersion':1,'trip':{**saved.raw,'id':saved.id},'receipt':receipt},allow_nan=False)[:-1]+',"segments":['
+            if format=='zip':
+                from .protocol_bundle import stream_bundle
+                yield from stream_bundle(export_db,saved,receipt,rows,includeRaw)
+            elif format=='json':
+                yield json.dumps({'exportVersion':1,'trip':{**saved.raw,'id':saved.id},'receipt':receipt,'mlabUsage':trip_usage(export_db,trip_id),'mlabQuota':control_view(export_db,saved)['health']['mlabQuota']},allow_nan=False)[:-1]+',"segments":['
                 for i,(_,session) in enumerate(rows):
                     if i:yield ','
                     yield json.dumps(session_export(export_db,session,saved),allow_nan=False,separators=(',',':'))
@@ -361,7 +373,7 @@ def export_trip(trip_id: str, format: str=Query('json', pattern='^(json|csv)$'),
                         if output.tell()>=65536:
                             yield output.getvalue();output.seek(0);output.truncate(0)
                 if output.tell():yield output.getvalue()
-    return StreamingResponse(generate(), media_type='application/json' if format=='json' else 'text/csv',
+    return StreamingResponse(generate(), media_type='application/zip' if format=='zip' else 'application/json' if format=='json' else 'text/csv',
         headers={'Content-Disposition':f'attachment; filename="trip-{trip_id}.{format}"','Cache-Control':'private, no-store'})
 
 

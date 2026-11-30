@@ -113,6 +113,12 @@ def summaries(db, trip_ids):
     for (tid,_,_), group in paper_groups.items():
         group['medianPhasesMs'] = {key:statistics.median(values) for key,values in group.pop('phaseValues').items()}
         result[tid].setdefault('paperTargets', []).append(group)
+    from .targets import add_target_results
+    add_target_results(db,trip_ids,result)
+    from .mlab_usage import trip_usages
+    usage=trip_usages(db,trip_ids)
+    for tid,value in result.items():
+        value['mlabUsage']=usage[tid]
     for value in result.values():
         value['protocols'].sort(key=lambda item: item['type'])
     return result

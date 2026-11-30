@@ -52,6 +52,21 @@ function dictionaryMarkdown() {
       )} | ${escape(f.source)} | ${escape(f.blank)} |`,
     );
   }
+  lines.push(
+    '',
+    '## M-Lab frequency snapshots',
+    '',
+    'These fields occur in diagnostics, event JSON and protocol bundle manifests. Bytes are observations, never an allowance. Missing historical snapshots remain unavailable.',
+    '',
+    '| Field | Meaning | Datatype | Units |',
+    '| --- | --- | --- | --- |',
+  );
+  for (const [key, f] of Object.entries(catalog.frequencyLedgerFields ?? {}))
+    lines.push(
+      `| \`${key}\` | ${escape(f.meaning)} | ${escape(f.datatype)} | ${escape(
+        f.units,
+      )} |`,
+    );
   lines.push('');
   return lines.join('\n');
 }
