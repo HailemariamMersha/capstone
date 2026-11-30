@@ -15,7 +15,7 @@ export interface MeasurementConfig extends ProbeConfig {
     bytePolicy?: 'time_only';
     reservationBytes: number | null;
     byteThresholdPerDirection: number | null;
-    maximumPairsPerTrip: number;
+    maximumPairsPerTrip: number | null;
     maximumPairsPerDay: number;
   };
   pilotTestAsnsEnabled?: boolean;

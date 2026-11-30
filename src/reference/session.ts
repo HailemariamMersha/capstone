@@ -40,7 +40,7 @@ export async function createReferenceSession(
         mode: 'ndt7_reference',
         serverUrl: 'https://locate.measurementlab.net',
         referenceByteThreshold: threshold,
-
+        maxPayloadBytes: null,
         maxDurationMs: 45000,
         ...(participant
           ? { collectorVersion: participant.collectorVersion }

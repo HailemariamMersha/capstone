@@ -237,11 +237,7 @@ const config = (t = trip!): MeasurementConfig => ({
         reservationBytes: null,
         byteThresholdPerDirection: null,
         bytePolicy: 'time_only',
-        maximumPairsPerTrip: t.suiteConfig
-          ? t.suiteConfig.mlab.profiles[
-              t.suiteConfig.mlab.profile as 'spread4' | 'hourly'
-            ].maxRunsPer24h
-          : 1,
+        maximumPairsPerTrip: t.suiteConfig ? null : 1,
         maximumPairsPerDay: t.suiteConfig
           ? t.suiteConfig.mlab.profiles[
               t.suiteConfig.mlab.profile as 'spread4' | 'hourly'

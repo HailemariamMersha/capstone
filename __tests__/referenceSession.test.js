@@ -184,3 +184,14 @@ test('preserves raw worker messages through validation and persistence', async (
     droppedCallbacks: 2,
   });
 });
+
+test('standalone NDT7 records no generic or per-direction byte allowance', async () => {
+  const run = await createReferenceSession(store, true);
+  expect(store.createSession.mock.calls.at(-1)[0]).toMatchObject({
+    mode: 'ndt7_reference',
+    maxPayloadBytes: null,
+    referenceByteThreshold: null,
+    maxDurationMs: 45000,
+  });
+  await run.finish([], 'cancelled');
+});
