@@ -2,7 +2,7 @@
 
 SkyMeasure is an Android research pilot for crowdsourced in-flight network measurements on unrooted phones. The participant app uses React Native and TypeScript; an authenticated FastAPI service stores research evidence in Supabase PostgreSQL, and a Next.js dashboard lets approved researchers inspect and export it. Android ships first; iOS device and background behavior are not validated.
 
-**Review this branch:** [feature/skymeasure-participant-dashboard](https://github.com/HailemariamMersha/capstone/tree/feature/skymeasure-participant-dashboard). The repository's `main` branch contains an earlier collector. The repository is public; access to the [research dashboard](https://capstone-backend-henna.vercel.app/) still requires a researcher role.
+**Review this branch:** [feature/configurable-rounds](https://github.com/HailemariamMersha/capstone/tree/feature/configurable-rounds). The repository's `main` branch contains an earlier collector. The repository is public; access to the [research dashboard](https://capstone-backend-henna.vercel.app/) still requires a researcher role.
 
 **Joining the work?** Follow [CONTRIBUTING.md](CONTRIBUTING.md) for the correct branch, local setup without cloud credentials, tests, Android builds and the contribution workflow. The [architecture/source map](docs/architecture.md) shows where each part lives.
 
@@ -12,7 +12,7 @@ Participants review the study and M-Lab publication disclosure, enter required N
 
 The current detector, **`asn-only-v1`**, qualifies selected Wi-Fi using two fresh matching provider-ASN evaluations at least thirty seconds apart. GPS and airline SSIDs do not qualify it; automatic trips do not sample GPS. A provider match can occur on the ground and **does not prove that a phone is airborne**. Unknown lookups cannot initially qualify; outages on the same previously qualified Wi-Fi retain probe evidence. A fresh nonmatching ASN pauses collection. The private pilot additionally accepts AS5384 as TEST Etisalat through this same detector; those trips are permanently labelled ground tests and excluded from flight totals by default. Non-pilot builds retain the six-provider list. See the [current collection policy](docs/measurements/flight-collection.md).
 
-One continuous trip contains closed fifteen-minute segments. Upload pauses retain trip budgets and detector state. The dashboard groups received segments, displays missing/reconciled evidence and dynamic measurement summaries, and offers filters, variable explanations, raw JSON and combined measurement/sample CSV. A received segment reports the phone's last state, not whether it is currently online.
+One continuous trip contains approximately fifteen-minute closed chunks. Chunks finish bounded in-flight work; closure does not cancel probes or force an upload pause. Idle upload steps retain trip budgets and detector state. The dashboard groups received segments, displays missing/reconciled evidence and dynamic measurement summaries, and offers filters, variable explanations, raw JSON and combined measurement/sample CSV. A received segment reports the phone's last state, not whether it is currently online.
 
 ```mermaid
 flowchart LR
@@ -22,7 +22,7 @@ flowchart LR
   L -->|closed segments over HTTPS| F[FastAPI on isolated lab services]
   F --> D[(Supabase PostgreSQL / JSONB)]
   W[Next.js dashboard on Vercel] -->|researcher token| F
-  P -->|one consented NDT7 benchmark| M[M-Lab public measurement platform]
+  P -->|consented configured NDT7 windows| M[M-Lab public measurement platform]
 ```
 
 The API and UDP service run in isolated services on a shared lab server. Its deployed region label remains `lab-location-unconfirmed`. [GeoIP and routing observations](docs/skymeasure/lab-migration.md#location-update--23-november-2026) suggest the Ashburn/Washington area, but the facility is not confirmed; `ashburn-va-us` remains a proposed label. The DigitalOcean host is retained for rollback.
@@ -38,12 +38,14 @@ The API and UDP service run in isolated services on a shared lab server. Its dep
 | CDN object comparison | OkHttp 4.12.0 through selected-Wi-Fi adapter | Same jQuery object from five providers; DNS/TCP/TLS/header/body/total phases, bytes and hash; not capacity |
 | DNS resolver discovery | Android LinkProperties + NextDNS through OkHttp | Configured vs observed recursive resolver; not DNS RTT |
 | Historical controlled download/upload | RNFS / fetch; retained for old records and tooling | Not scheduled in new paper-suite trips |
-| M-Lab NDT7 benchmark | Pinned patched `ndt7-client-android` library | One automatic pair per trip, publication consent required; capped/partial results are not valid completed speeds |
+| M-Lab NDT7 benchmark | Pinned patched `ndt7-client-android` library | Configured exclusive windows; spread4 defaults to six-hour opportunities with four pair attempts and 2.5 GB per rolling day; partial results are separate |
 | Network and device context | NetInfo, device-info, server GeoLite2-ASN, cached PTR, Android Wi-Fi binding adapter | Availability varies; context is not a fresh reading per packet |
 
-Automatic trips schedule minute-level ICMP/UDP/TCP, five staggered traceroutes and five CDN fetches per fifteen-minute round, resolver discovery and one M-Lab pair. New trips omit controlled upload/download pairs. See the [paper-suite policy and exact requests](docs/measurements/paper-suite.md). HTTP RTT and loaded-latency implementations remain available in collector tooling; loaded-latency tests are off in automatic trips. [Scheduling and health](docs/skymeasure/collector-reliability.md) explains deadlines, gaps, failures and cancellations. Dedicated measurement-block scheduling is a proposal, not an implemented feature.
+Automatic trips schedule minute-level ICMP/UDP/TCP, five staggered traceroutes and five CDN fetches per fifteen-minute round, resolver discovery, a separate fixed-IP ICMP/TCP control and configured M-Lab windows. New trips omit controlled upload/download pairs. See the [paper-suite policy and exact requests](docs/measurements/paper-suite.md). HTTP RTT and loaded-latency implementations remain available in collector tooling; loaded-latency tests are off in automatic trips. [Scheduling and health](docs/skymeasure/collector-reliability.md) explains deadlines, gaps, failures and cancellations. New collection uses a versioned round plan with an admitted exclusive M-Lab window. Planned light exclusions are shown separately from unexpected gaps. Closed chunks and idle upload steps have independent lifecycles.
 
-The private pilot allows normal-duration M-Lab testing without a byte cutoff or 200 MiB reservation. It has no overall 300 MiB ceiling: M-Lab is separate from 60 MiB CDN content, 20 MiB diagnostics/context and 20 MiB live uploads. Older bounded policies remain readable. See the [current uncapped pilot policy](docs/skymeasure/uncapped-pilot.md). It excludes unobservable transport overhead and additional post-trip synchronization. The [M-Lab guide](docs/skymeasure/automatic-mlab.md) explains caps, formulas and public-data disclosure.
+The default M-Lab profile is **spread4**: first eligible round, then six-hour opportunities, at most four pair attempts per rolling 24 hours, with a shared **2,500,000,000-byte** application-payload allowance. An hourly profile is prepared but requires documented M-Lab coordination, explicit activation and renewed hourly consent. M-Lab remains separate from the 60 MiB CDN, 20 MiB diagnostics and 20 MiB live-upload allocations. Post-trip traffic and unobservable transport overhead are additional.
+
+Edit [src/config/suite.json](src/config/suite.json), run `npm run suite:check`, and rebuild to change the suite. The phone, generated Android registry and Mac harness use the same source; each trip freezes its resolved configuration and SHA-256. See [all defaults and bounds](docs/skymeasure/suite-config.md), [the current measurement policy](docs/measurements/paper-suite.md), and [validation status](docs/skymeasure/collector-validation-2026-11-30.md).
 
 React Native Paper/Navigation provide the UI, Keychain stores tokens, background-actions runs the visible foreground task, and background-fetch offers opportunistic closed-session retries. Custom Android code selects/binds Wi-Fi and exposes library results; it is distinct from an application-owned packet engine. The historical custom engine is preserved on `experiment/custom-packet-engine`; see the [library/native comparison](docs/library-packet-comparison.md). Exact dependency versions are pinned in package manifests and the Android NDT7 source.
 
@@ -60,7 +62,7 @@ A three-hour **macOS light-probe reference** ran alongside a roughly three-hour-
 
 Pairs require the same destination IP/port, starts within 45 seconds and matching recorded egress context; known overlapping tests and upload pauses are excluded. The observed **+80.4 ms mean phone excess** needs investigation and does not establish a library error. **ICMP and TCP had zero eligible pairs:** the devices resolved `google.com` to different IPs, so their timings cannot establish agreement here.
 
-The full phone trip reconciled **14/14 segments and 4,209/4,209 expected record versions**, finishing uploads **25.6 minutes after Stop**. Next: pin identical ICMP/TCP IPs, isolate UDP callback versus network timing, and check post-Stop upload recovery. See the [dated report, methods and limitations](docs/skymeasure/paired-validation-2026-11-27.md), [sanitized aggregate data](docs/skymeasure/data/paired-validation-2026-11-27.json) and [reproducible plotting command](docs/skymeasure/paired-validation-2026-11-27.md#reproduce-the-figure).
+The full phone trip reconciled **14/14 segments and 4,209/4,209 expected record versions**, finishing uploads **25.6 minutes after Stop**. The new suite adds a separately labelled identical-IP ICMP/TCP control. Primary google.com series remain unchanged. UDP callback-versus-network timing and physical background validation remain research tasks; this historical run is not evidence that the new changes passed those checks. See the [dated report, methods and limitations](docs/skymeasure/paired-validation-2026-11-27.md), [sanitized aggregate data](docs/skymeasure/data/paired-validation-2026-11-27.json) and [reproducible plotting command](docs/skymeasure/paired-validation-2026-11-27.md#reproduce-the-figure).
 
 ## Run and review
 
@@ -138,6 +140,6 @@ The researcher workspace now uses compact trip lists, whole-trip timelines, sepa
 
 Pilot 1.2.6 adds gzip/200-record synchronization, durable manifest receipts, a post-Stop foreground upload phase, ten-second probe grace at segment boundaries and separate interruption counts. New controlled downloads use 500,000 bytes with a 45-second ceiling; historical configurations remain unchanged. See the [delivery policy and validation](docs/skymeasure/upload-validation-2026-11-23.md) for tested behavior and remaining device checks.
 
-### Current pilot 1.3.0 (25 November 2026)
+### Historical pilot 1.3.0 (25 November 2026)
 
-New trips use `paper-core-v1`: fixed-IP and domain traceroutes, DNS resolver discovery, identical-object CDN phase timing and existing minute probes/M-Lab. Controlled transfer pairs are disabled. Target scheduling, reservations and order persist across upload segments. Existing users review updated third-party disclosure; historical consent/manifests remain uploadable. Backend changes are additive JSON fields, with no new tables. See [the suite guide](docs/measurements/paper-suite.md) and [validation status](docs/skymeasure/paper-suite-validation-2026-11-25.md).
+That build uses `paper-core-v1`: fixed-IP and domain traceroutes, DNS resolver discovery, identical-object CDN phase timing and existing minute probes/M-Lab. Controlled transfer pairs are disabled. Target scheduling, reservations and order persist across upload segments. Existing users review updated third-party disclosure; historical consent/manifests remain uploadable. Backend changes are additive JSON fields, with no new tables. See [the suite guide](docs/measurements/paper-suite.md) and [validation status](docs/skymeasure/paper-suite-validation-2026-11-25.md).

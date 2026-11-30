@@ -43,7 +43,7 @@ collection events. Toggle local display time when useful. Points are not joined
 across missing observations. Dense series use at most 2,000 time bins per protocol;
 a bin's value is the median of its recorded parent results, with range and failure
 counts retained. This is distinct from the summary's exact pooled probe median.
-Upload pauses, recorded gaps, segment boundaries and unreceived intervals are
+Planned M-Lab windows, actual idle upload steps, historical upload pauses, recorded gaps, segment boundaries and unreceived intervals are
 shown separately. An unreceived interval is not evidence of a sleeping phone.
 
 **Collector health** exposes scheduling events, pauses, retries, skips, gaps and
@@ -79,7 +79,9 @@ columns** and the column help buttons explain sources, units, calculations and
 missing values. Wide tables scroll within their card and have keyboard/arrow
 controls. The visible-columns CSV contains the loaded rows, not all server pages.
 
-The trip's **Download trip** menu exports complete received JSON or a combined
+The trip's **Recorded suite configuration** shows its frozen config version, hash, profile and full snapshot. Primary and fixed-IP ICMP/TCP summaries remain separate. The windows CSV reports planned exclusions as opportunities, not packets or unexpected gaps.
+
+The trip's **Download trip** menu exports planned-window CSV, complete received JSON or a combined
 measurement/sample CSV across received segments. The original raw records,
 including historical fields, remain intact. The CSV repeats parent context per
 sample; do not sum parent values across those repeated rows. It retains baseline

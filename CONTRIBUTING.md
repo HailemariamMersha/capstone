@@ -4,15 +4,15 @@ Start with the [README](README.md), [current architecture and source map](docs/a
 
 ## 1. Get the current code
 
-`main` is an older collector. Use the participant/dashboard branch for current work:
+`main` is an older collector. Use the configurable-round branch for the current implementation:
 
 ```sh
-git clone --branch feature/skymeasure-participant-dashboard https://github.com/HailemariamMersha/capstone.git
+git clone --branch feature/configurable-rounds https://github.com/HailemariamMersha/capstone.git
 cd capstone
 git switch -c your-name/short-change-description
 ```
 
-Contribute through a pull request targeting `feature/skymeasure-participant-dashboard`. Contributors without repository write access can fork it and use that same base branch. Do not merge the feature branch into `main`, change production settings or deploy as part of an ordinary contribution.
+Contribute through a pull request targeting `feature/configurable-rounds`. Contributors without repository write access can fork it and use that same base branch. Do not merge the feature branch into `main`, change production settings or deploy as part of an ordinary contribution.
 
 ## 2. Choose a local starting point
 
@@ -91,7 +91,7 @@ For a bundled, shareable ARM64 pilot without Metro:
 npm run android:pilot
 ```
 
-The builder writes `build/pilot/current/SkyMeasure-pilot-arm64.apk` and `manifest.json`, verifies bundled public configuration, and restores the original tracked config. It uses package `com.labpracticeapp.flightpilot`, the pilot callback and a development signing key. It is for supervised pilot testing, not a production store release. The manifest records source commit/dirty state; use a clean tree for reviewable release evidence. The APK is the installation artifact; the manifest is not required to install it.
+The builder writes `build/pilot/current/SkyMeasure-pilot-arm64.apk` and `manifest.json`, verifies bundled public configuration, and restores the original tracked config. It uses package `com.labpracticeapp.flightpilot`, the pilot callback and a development signing key. It is for supervised pilot testing, not a production store release. The builder also verifies the full suite asset and bundled config hash. The manifest records source commit/dirty state; use a clean tree for reviewable release evidence. The APK is the installation artifact; the manifest is not required to install it.
 
 For development with Metro, generate local public configuration explicitly. Unlike the pilot builder, the configure script does not automatically read the local env file:
 
@@ -110,7 +110,7 @@ npm run android
 
 The development package uses callback `com.labpracticeapp://auth/callback`; the pilot uses `com.labpracticeapp.flightpilot://auth/callback`. Register the right callback in your staging project. Running the configure script changes tracked `src/config/public.json`; never commit installation-specific settings. When finished, review its diff and restore the sanitized template if the diff consists only of your local configuration.
 
-Participants enroll without a login screen, accept research/M-Lab disclosure, complete flight number/route/expected length and Start. Notifications are requested before Start; location is optional for Wi-Fi identifiers. Ordinary home Wi-Fi usually will not match the configured provider ASN allowlist. To exercise collection on the ground, use the configured pilot on an AS12 (NYU) or AS5384 (Etisalat) connection and enter clearly synthetic required flight details. The normal ASN detector will qualify it and label the trip as a ground test, with no researcher sign-in or bypass. The new pilot M-Lab run is uncapped by bytes, so review the new disclosure before Start. It does not validate airborne status. See [the current pilot policy](docs/skymeasure/uncapped-pilot.md).
+Participants enroll without a login screen, accept research/M-Lab disclosure, enter required NYU NetID and flight number/route, then Start. Expected duration is not requested. Notifications are requested before Start; location is optional for Wi-Fi identifiers. Ordinary home Wi-Fi usually will not match the provider ASN list. The configured private pilot admits AS5384 (TEST Etisalat), labels that evidence as ground testing and excludes it from flight totals by default; AS12 is no longer a test provider. There is no participant researcher bypass. New trips use the [versioned suite](docs/skymeasure/suite-config.md): minute probes, five-target traceroutes/CDN comparisons, separate fixed-IP control and conditional M-Lab windows. M-Lab has a shared 2.5 GB rolling allowance, with spread4 as the default. Review the disclosure before Start. Matching ASN evidence does not validate airborne status.
 
 Native instrumentation includes dated/operator-specific tests that read saved records, contact staging or require explicit live-test consent. Review and select tests intentionally. The current `AppLaunchTest` checks the participant onboarding/Home/recovery screens, not the former Google welcome. Building an instrumentation APK is not evidence that those tests ran or passed. Do not run the whole device suite blindly on a participant phone.
 

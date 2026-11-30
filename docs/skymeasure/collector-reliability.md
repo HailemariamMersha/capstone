@@ -1,6 +1,6 @@
-# Collector scheduling and evidence — policy collector-scheduler-2026-11-23
+# Historical collector scheduling — policy collector-scheduler-2026-11-23
 
-> Current pilot 1.3.0 adds the [paper-suite schedule](../measurements/paper-suite.md) on top of this lifecycle. New trips replace the scalar trace deadline and controlled transfer pairs with target-aware DNS/trace/CDN slots, persist round order across segments and reserve/settle CDN content bytes. HTTP/CDN and M-Lab are heavy jobs; long paper jobs are admitted only when their deadline fits before the boundary. The transfer paragraphs below describe historical policies.
+> New builds use [paper-core-v2](../measurements/paper-suite.md) and [suite configuration](suite-config.md): independent rounds/chunks, conditional exclusive M-Lab windows and resumable idle uploads with no fixed boundary pause. Identity requests also wait for idle time. The body below describes the historical November 23/25 scheduling semantics and must not be used as the new-build specification.
 
 > Pilot 1.2.6 adds bounded boundary grace and upload-service handoff. Older runs retain their saved scheduler and transfer policies. Qualification is separately documented by the [ASN-only policy](../measurements/flight-collection.md); historical GPS-based admission does not apply to new automatic trips.
 

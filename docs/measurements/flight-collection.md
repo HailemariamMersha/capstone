@@ -1,5 +1,7 @@
 # Automatic trip collection: ASN-only qualification
 
+> Current new-trip schedule: [paper-core-v2](paper-suite.md), including exclusive M-Lab windows, rolling quotas, independent chunks and resumable idle uploads. The dated policies below explain historical evidence.
+
 **Current 1.3.0:** new trips use [paper-core-v1](paper-suite.md), with five trace targets, five CDN providers and resolver discovery. Controlled pairs described below are historical; they are not scheduled in new trips. ASN-only admission and upload lifecycle remain.
 
 Current detector: `asn-only-v1` (private pilot 1.2.3), with explicit test-ASN provenance. Pilot budget policy is `flight-pilot-hourly-2026-11-20`; consent is `skymeasure-flight-payment-2026-11-20`. See [the complete pilot change and compatibility guide](../skymeasure/uncapped-pilot.md). The detector version is separate from the allowance and consent versions. Historical records keep their original meaning.

@@ -7,10 +7,12 @@ for (const name of fs.readdirSync('docs/measurements')) {
   if (name.endsWith('.md'))
     fs.writeFileSync(
       `dashboard/public/measurements/${name}`,
-      fs.readFileSync(`docs/measurements/${name}`, 'utf8').replaceAll(
-        '(../skymeasure/',
-        '(https://github.com/HailemariamMersha/capstone/blob/feature/skymeasure-participant-dashboard/docs/skymeasure/',
-      ),
+      fs
+        .readFileSync(`docs/measurements/${name}`, 'utf8')
+        .replaceAll(
+          '(../skymeasure/',
+          '(https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/',
+        ),
     );
 }
 fs.copyFileSync(
@@ -31,7 +33,10 @@ fs.writeFileSync(
     .readFileSync('docs/skymeasure/dashboard-filters.md', 'utf8')
     .replaceAll('(../measurements/', '(/measurements/')
     .replaceAll('(combined-csv.md)', '(/measurement-guide.md)')
-    .replaceAll('(trip-workspace.md)', '(https://github.com/HailemariamMersha/capstone/blob/feature/skymeasure-participant-dashboard/docs/skymeasure/trip-workspace.md)'),
+    .replaceAll(
+      '(trip-workspace.md)',
+      '(https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/trip-workspace.md)',
+    ),
 );
 console.log(
   'Dashboard measurement documentation refreshed from the repository dictionary.',

@@ -1,17 +1,17 @@
 # Documentation reading map
 
-Start with the [repository README](../README.md). Current implementation is on `feature/skymeasure-participant-dashboard`; `main` is an older collector.
+Start with the [repository README](../README.md). The configurable round implementation is on `feature/configurable-rounds`; the previous pilot is on `feature/skymeasure-participant-dashboard`; `main` is an older collector.
 
 | Question | Read |
 | --- | --- |
-| What changed in the current private pilot? | [Account-free UI, NetID, Etisalat and uncapped M-Lab](skymeasure/uncapped-pilot.md) |
+| What changed in the current private pilot? | [Configurable rounds, exclusive windows and idle uploads](measurements/paper-suite.md), [all config defaults](skymeasure/suite-config.md) |
 | How do I join and run checks locally? | [Contributor guide](../CONTRIBUTING.md) |
 | Where does each component live? | [Architecture and source map](architecture.md) |
 | How does the current trip qualify and collect? | [ASN-only collection policy](measurements/flight-collection.md) |
-| When do probes run, and how are gaps/failures recorded? | [Collector reliability](skymeasure/collector-reliability.md) |
+| When do probes run, and how are gaps/failures recorded? | [Current timing/windows](measurements/paper-suite.md), [historical reliability](skymeasure/collector-reliability.md) |
 | What does each column mean? | [Measurement guide](measurements/guide.md), [generated dictionary](measurements/columns.md), [combined CSV](skymeasure/combined-csv.md) |
 | What do the libraries expose or omit? | [Library comparison](library-packet-comparison.md), [capability audit](measurements/comparison.md) |
-| What is M-Lab and why are results capped? | [Automatic M-Lab](skymeasure/automatic-mlab.md) |
+| What is M-Lab and why are results capped? | [Current rolling M-Lab policy](measurements/paper-suite.md), [historical cap experiment](skymeasure/automatic-mlab.md) |
 | How do trips, timelines and evidence work? | [Trip workspace](skymeasure/trip-workspace.md), [filters](skymeasure/dashboard-filters.md) |
 | How do we back up and clear staging history? | [Protected history maintenance](skymeasure/history-maintenance.md) |
 | How do we configure services and accounts? | [Staging setup](skymeasure/setup.md), [rollout and ASN setup](skymeasure/flight-rollout.md) |

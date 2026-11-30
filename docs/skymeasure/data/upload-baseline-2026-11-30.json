@@ -1,0 +1,33 @@
+{
+  "scope": "historical baseline only; no new-build performance claim",
+  "requestCount": 18,
+  "requestDurationMs": {
+    "count": 18,
+    "median": 3079.5,
+    "worst": 6191
+  },
+  "stagesMs": {
+    "trip_manifest": {
+      "count": 5,
+      "median": 3070,
+      "worst": 4696
+    },
+    "manifest": {
+      "count": 4,
+      "median": 2705,
+      "worst": 2873
+    },
+    "records": {
+      "count": 8,
+      "median": 4349,
+      "worst": 6191
+    },
+    "complete": {
+      "count": 1,
+      "median": 1861,
+      "worst": 1861
+    }
+  },
+  "serverPhasesAvailable": false,
+  "perSegmentIdsAvailable": false
+}

@@ -1,5 +1,9 @@
 # SkyMeasure implementation and validation history
 
+## 30 November: configurable suite and independent upload steps
+
+See [the current implementation/validation report](collector-validation-2026-11-30.md) for configuration, exclusive M-Lab windows, fixed-IP controls, resumable uploads and automated results. Physical-phone reliability, new paired measurements and the matched upload performance replay remain pending for this build. Dated successes below validate only their respective earlier versions.
+
 ## 23 November: compressed delivery and boundary grace
 
 Pilot 1.2.6 adds gzip/200-record targeting, durable manifest acknowledgements,
