@@ -64,31 +64,52 @@ const TYPICAL = {
 };
 async function simulate(options, hooks = {}) {
   const clock = virtualClock();
-  const log = { saved: [], controls: [], events: [], segments: 0, closed: 0, overlap: false };
+  const log = {
+    saved: [],
+    controls: [],
+    events: [],
+    segments: 0,
+    closed: 0,
+    overlap: false,
+  };
   let active = 0;
   const trip = await clock.drive(
     runSchedule(
       {
         clock,
-        run: async (type, { signal }) => {
+        run: async (type, { signal, paperJob }) => {
           if (active++) log.overlap = true;
           const before = clock.now();
-          await clock.wait(hooks.duration?.(type, before - T0) ?? TYPICAL[type], signal);
+          await clock.wait(
+            hooks.duration?.(type, before - T0, paperJob) ?? TYPICAL[type],
+            signal,
+          );
           await hooks.after?.(type, clock);
           active--;
-          const base = { type, value: 1, unit: 'ms', success: !signal.aborted, errorType: signal.aborted ? 'cancelled' : null, durationMs: clock.now() - before };
+          const base = {
+            type,
+            value: 1,
+            unit: 'ms',
+            success: !signal.aborted,
+            errorType: signal.aborted ? 'cancelled' : null,
+            durationMs: clock.now() - before,
+          };
           const result = { ...base, ...hooks.result?.(type, base) };
-          return type === 'ndt7_download' ? [result, { ...result, type: 'ndt7_upload' }] : result;
+          return type === 'ndt7_download'
+            ? [result, { ...result, type: 'ndt7_upload' }]
+            : result;
         },
         identity: async () => true,
         sink: {
           openSegment: async () => void log.segments++,
           closeSegment: async () => void log.closed++,
-          event: async (kind, details) => void log.events.push({ kind, details, at: clock.now() - T0 }),
-          save: async (m, control) => void (control ? log.controls : log.saved).push(m),
+          event: async (kind, details) =>
+            void log.events.push({ kind, details, at: clock.now() - T0 }),
+          save: async (m, control) =>
+            void (control ? log.controls : log.saved).push(m),
         },
       },
-      { policy:PILOT_TRIP_POLICY, random: () => 0.5, ...options },
+      { policy: PILOT_TRIP_POLICY, random: () => 0.5, ...options },
     ),
   );
   return { ...log, trip };
@@ -1091,4 +1112,132 @@ test('comparison CLI accepts whole trips, verifies evidence and refuses modified
     assert.notEqual(refused.code, 0);
     assert.match(refused.stderr, /integrity verification failed/i);
   } finally { await rm(directory, { recursive: true }); }
+});
+
+test('configured M-Lab reservation remains exclusive after early completion, without upload-boundary pauses', async () => {
+  const r = await simulate({
+    durationMs: 3600000,
+    policy: PAPER_TRIP_POLICY,
+    controls: false,
+    mlab: true,
+  });
+  const admission = r.events.find(e => e.kind === 'round_window_admission');
+  assert.equal(admission.details.window.admitted, true);
+  const w = admission.details.window;
+  const overlap = r.saved.filter(
+    m =>
+      !m.type.startsWith('ndt7_') &&
+      Date.parse(m.scheduling.startedAt) < w.endAt &&
+      Date.parse(m.scheduling.callbackAt) > w.startAt,
+  );
+  assert.deepEqual(overlap, []);
+  assert.equal(r.events.filter(e => e.kind === 'upload_pause').length, 0);
+  assert.equal(r.saved.filter(m => m.type === 'ndt7_download').length, 1);
+  assert.ok(
+    r.events.some(
+      e =>
+        e.kind === 'round_window_released' && e.details.releasedAt >= w.endAt,
+    ),
+  );
+  assert.equal(r.overlap, false);
+});
+test('no publication authorization means normal rounds with no planned light exclusion', async () => {
+  const r = await simulate({
+    durationMs: 3600000,
+    policy: PAPER_TRIP_POLICY,
+    controls: false,
+    mlab: false,
+  });
+  assert.equal(
+    r.events.filter(e => e.kind === 'round_window_started').length,
+    0,
+  );
+  assert.equal(r.saved.filter(m => m.type === 'icmp_burst').length >= 58, true);
+  assert.ok(
+    r.events.some(
+      e =>
+        e.kind === 'round_window_admission' &&
+        e.details.window.admitted === false,
+    ),
+  );
+});
+test('a ninety-second final CDN request delays the control without entering the M-Lab window', async () => {
+  const r = await simulate(
+    {
+      durationMs: 20 * 60000,
+      policy: PAPER_TRIP_POLICY,
+      controls: false,
+      mlab: true,
+    },
+    {
+      duration: (type, _at, job) =>
+        type === 'cdn_fetch' &&
+        (job.scheduledAt - T0 - QUALIFICATION_MS) % 900000 === 600000
+          ? 90000
+          : undefined,
+      result: (type, base) =>
+        type === 'cdn_fetch' && base.durationMs === 90000
+          ? { success: false, errorType: 'timeout' }
+          : {},
+    },
+  );
+  assert.equal(r.overlap, false);
+  assert.ok(
+    r.saved.some(m => m.type === 'cdn_fetch' && m.durationMs === 90000),
+  );
+  const w = r.events.find(e => e.kind === 'round_window_admission').details
+    .window;
+  assert.ok(
+    r.saved
+      .filter(m => !m.type.startsWith('ndt7_'))
+      .every(
+        m =>
+          Date.parse(m.scheduling.callbackAt) <= w.startAt ||
+          Date.parse(m.scheduling.startedAt) >= w.endAt,
+      ),
+  );
+});
+
+test('late queued UDP work cannot cross a newly admitted exclusive window', async () => {
+  // Slow preceding ICMP dispatches UDP after its original grid time. The actual
+  // ordinary deadline guard, rather than the nominal timestamp alone, applies.
+  const r = await simulate(
+    {
+      durationMs: 20 * 60000,
+      policy: PAPER_TRIP_POLICY,
+      controls: false,
+      mlab: true,
+    },
+    {
+      duration: (type, at) =>
+        type === 'icmp_burst' &&
+        at > QUALIFICATION_MS + 11 * 60000 &&
+        at < QUALIFICATION_MS + 12 * 60000
+          ? 35000
+          : undefined,
+    },
+  );
+  const window = r.events.find(e => e.kind === 'round_window_admission').details
+    .window;
+  assert.ok(
+    r.saved
+      .filter(m => !m.type.startsWith('ndt7_'))
+      .every(
+        m =>
+          Date.parse(m.scheduling.callbackAt) <= window.startAt ||
+          Date.parse(m.scheduling.startedAt) >= window.endAt,
+      ),
+  );
+});
+
+test('ICMP terminal traceroute replies are labelled independently of UDP port-unreachable inference', () => {
+  const output = {
+    stderr: 'traceroute to facebook.com (192.0.2.1), 20 hops max',
+    stdout: ' 1  192.0.2.1  10.0 ms  11.0 ms  12.0 ms\n',
+  };
+  assert.ok(
+    tools
+      .parseTraceroute(output, 'icmp')
+      .samples.every(s => s.kind === 'echo_reply'),
+  );
 });

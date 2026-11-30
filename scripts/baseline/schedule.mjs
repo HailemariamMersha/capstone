@@ -1,3 +1,12 @@
+import { SUITE, configHash } from '../../src/config/suite.ts';
+import {
+  planRound,
+  admitRoundWindow,
+  takeRoundDue,
+  windowBlocks,
+  nextWindowDeadline,
+  lightBound,
+} from '../../src/trips/roundPlan.ts';
 /**
  * The app's collection loop, driven by terminal tools instead of phone libraries.
  *
@@ -50,8 +59,8 @@ export const PAIRED_TRANSFER_MS = 450000;
 /** Same limits probe() applies in the app. */
 export const PROBE_TIMEOUT_MS = 10000;
 const TRACEROUTE_LIMIT_MS = 50000;
-const ICMP_BURST_LIMIT_MS = 35000;
-const DIAGNOSTIC_CONFIG = { tracerouteMaxHops: 20 };
+const ICMP_BURST_LIMIT_MS = SUITE.light.deadlineMs.icmp_burst;
+const DIAGNOSTIC_CONFIG = { tracerouteMaxHops: SUITE.traceroute.maxHops };
 
 /**
  * Extra probes the app does not run. They start only if they cannot delay an app probe.
@@ -111,6 +120,8 @@ export async function runSchedule(deps, options) {
   // Historical reference fixtures explicitly supply their collected policy.
   const policy = options.policy ?? PAPER_TRIP_POLICY;
   const paper = isPaperPolicy(policy.version);
+  const modern = policy.version === SUITE.policyVersion;
+  const suite = options.suiteConfig ?? SUITE;
   const pairedFull = paper && options.paired?.suite === 'full';
   const pairedLight = paper && !!options.paired && !pairedFull;
   if (pairedLight && options.mlab)
@@ -140,7 +151,16 @@ export async function runSchedule(deps, options) {
     policy,
     ...(paper
       ? {
-          measurementSuiteVersion: 'paper-core-v1',
+          measurementSuiteVersion: modern
+            ? SUITE.suiteVersion
+            : 'paper-core-v1',
+          ...(modern
+            ? {
+                suiteConfig: suite,
+                configHash: configHash(suite),
+                configVersion: suite.configVersion,
+              }
+            : {}),
           paperSchedule: newPaperSchedule(qualifiedAt),
         }
       : { transferSchedule: HOURLY_TRANSFER_POLICY }),
@@ -177,6 +197,11 @@ export async function runSchedule(deps, options) {
   function beginRotation() {
     if (ended() || rotating || uploading) return;
     rotating = true;
+    if (modern) {
+      workerWake.abort();
+      controlWake.abort();
+      return;
+    }
     const light = [
       'idle',
       'icmp_burst',
@@ -262,12 +287,18 @@ export async function runSchedule(deps, options) {
     for (const [type, interval] of Object.entries(INTERVALS)) {
       const due = trip.due[type];
       if (due != null && due <= now) {
-        skipped[type] = Math.floor((now - due) / interval) + 1;
+        const slots = modern
+          ? takeRoundDue(type, due, now, trip.roundPlan, suite)
+          : null;
+        skipped[type] = slots
+          ? slots.skipped + (slots.scheduledAt == null ? 0 : 1)
+          : Math.floor((now - due) / interval) + 1;
+        if (slots) trip.due[type] = slots.next;
         increment(health.expected, type, skipped[type]);
         increment(health.skips, `late_wakeup:${type}`, skipped[type]);
       }
     }
-    if (Object.keys(trip.due).length) trip.due = resetProbes(now);
+    if (!modern && Object.keys(trip.due).length) trip.due = resetProbes(now);
     trip.controlDue = {};
     const directions = trip.pendingTransferPair?.directions.slice() ?? [];
     for (const type of directions) {
@@ -329,6 +360,11 @@ export async function runSchedule(deps, options) {
       if (
         now >= identityDue &&
         !uploading &&
+        (!modern ||
+          (activeType === 'idle' &&
+            !windowBlocks(trip.roundPlan, clock.now()) &&
+            clock.now() + collector.identityTimeoutMs + SUITE.upload.guardMs <=
+              nextWindowDeadline(trip.roundPlan, clock.now()))) &&
         !rotating &&
         reserve(trip, 'diagnostics', 2048)
       ) {
@@ -358,7 +394,16 @@ export async function runSchedule(deps, options) {
         );
       const wakes = [nextTick, stopAt];
       if (trip.phase === 'watching') wakes.push(qualifiedAt);
-      if (!uploading && !rotating && identityDue > clock.now())
+      if (
+        !uploading &&
+        (!modern ||
+          (activeType === 'idle' &&
+            !windowBlocks(trip.roundPlan, clock.now()) &&
+            clock.now() + collector.identityTimeoutMs + SUITE.upload.guardMs <=
+              nextWindowDeadline(trip.roundPlan, clock.now()))) &&
+        !rotating &&
+        identityDue > clock.now()
+      )
         wakes.push(identityDue);
       if (!ended())
         await clock.wait(
@@ -370,12 +415,28 @@ export async function runSchedule(deps, options) {
 
   async function probe(type, scheduledAt, paperJob) {
     if (clock.now() >= trip.nextUploadAt) beginRotation();
-    if (ended() || rotating) {
+    if (ended() || (!modern && rotating)) {
       increment(health.skips, `control_preempted:${type}`);
       await sink.event('probe_skipped', {
         type,
         reason: ended() ? 'trip_ended' : 'segment_boundary',
         scheduledAt: iso(scheduledAt),
+      });
+      return null;
+    }
+    if (
+      modern &&
+      clock.now() +
+        (paperJob?.timeoutMs ?? lightBound(type, suite)) +
+        suite.upload.guardMs >
+        nextWindowDeadline(trip.roundPlan, clock.now())
+    ) {
+      increment(health.skips, `late_before_window:${type}`);
+      await sink.event('probe_skipped', {
+        type,
+        targetId: paperJob?.targetId,
+        scheduledAt: iso(scheduledAt),
+        reason: 'late_before_mlab_window',
       });
       return null;
     }
@@ -390,12 +451,15 @@ export async function runSchedule(deps, options) {
                 ? trip.policy.downloadBytes
                 : trip.policy.uploadBytes,
             )
-        : PROBE_TIMEOUT_MS);
+        : Math.min(PROBE_TIMEOUT_MS, lightBound(type, suite) - 2000));
     const limitMs = paperJob
-      ? paperJob.timeoutMs + (type === 'traceroute' ? 0 : 2000)
+      ? paperJob.timeoutMs +
+        (['traceroute', 'icmp_burst', 'tcp_connect'].includes(type) ? 0 : 2000)
       : type === 'traceroute'
       ? TRACEROUTE_LIMIT_MS
-      : ['icmp_burst', 'control_icmp', 'control_gateway'].includes(type)
+      : ['icmp_burst', 'udp_echo', 'tcp_connect'].includes(type)
+      ? lightBound(type, suite)
+      : ['control_icmp', 'control_gateway'].includes(type)
       ? ICMP_BURST_LIMIT_MS
       : timeoutMs + 2000;
     const results = await execute(
@@ -503,11 +567,12 @@ export async function runSchedule(deps, options) {
   }
 
   function dueControl(now) {
-    const enabled = paper && options.paired
-      ? []
-      : options.controls === true
-      ? Object.keys(CONTROLS)
-      : options.controls || [];
+    const enabled =
+      paper && options.paired
+        ? []
+        : options.controls === true
+        ? Object.keys(CONTROLS)
+        : options.controls || [];
     if (!enabled.length) return null;
     for (const [type, spec] of Object.entries(CONTROLS))
       trip.controlDue[type] ??= now + spec.offsetMs;
@@ -542,7 +607,19 @@ export async function runSchedule(deps, options) {
         await clock.wait(250, workerWake.signal);
         continue;
       }
+      if (modern && identityAbort) {
+        await clock.wait(50, workerWake.signal);
+        continue;
+      }
       if (rotating || now >= trip.nextUploadAt) {
+        if (modern) {
+          trip.nextUploadAt = advance(trip.nextUploadAt, now, policy.uploadMs);
+          await closeSegment('periodic_chunk');
+          if (!ended()) await openSegment();
+          rotating = false;
+          armBoundary();
+          continue;
+        }
         beginRotation();
         boundaryWake.abort();
         graceWake.abort();
@@ -576,11 +653,90 @@ export async function runSchedule(deps, options) {
       }
       if (!Object.keys(trip.due).length) {
         // The app starts its offsets when the worker first sees qualification.
-        trip.due = resetProbes(now);
+        trip.due = resetProbes(modern ? qualifiedAt : now);
         for (const [type, spec] of Object.entries(CONTROLS))
           trip.controlDue[type] = now + spec.offsetMs;
       }
       if (paper) delete trip.due.traceroute;
+      if (modern && paperEnabled) {
+        const index = Math.max(
+          0,
+          Math.floor((now - qualifiedAt) / SUITE.round.intervalMs),
+        );
+        if (!trip.roundPlan || trip.roundPlan.roundIndex !== index) {
+          trip.roundPlan = planRound(qualifiedAt, index, suite, random());
+          await sink.event('round_plan', { ...trip.roundPlan });
+        }
+        const plan = trip.roundPlan,
+          w = plan.window;
+        if (w && w.admitted == null && now >= w.startAt - 45000) {
+          const quota = options.mlab
+            ? await (deps.mlabAdmission?.() ??
+                Promise.resolve({ allowed: true, reason: 'eligible' }))
+            : { allowed: false, reason: 'mlab_not_authorized' };
+          const fits =
+            now +
+              SUITE.mlab.window.watchdogMs +
+              SUITE.mlab.window.cleanupGuardMs <
+            w.endAt;
+          admitRoundWindow(
+            plan,
+            quota.allowed && fits,
+            fits ? quota.reason : 'window_expired',
+          );
+          await sink.event('round_window_admission', {
+            ...plan,
+            window: { ...w },
+          });
+        }
+        if (windowBlocks(plan, now)) {
+          if (w.startedAt == null) {
+            w.startedAt = now;
+            await sink.event('round_window_started', {
+              roundId: plan.roundId,
+              ...w,
+            });
+          }
+          if (!w.invoked && now >= w.launchAt) {
+            w.invoked = true;
+            if (
+              now +
+                SUITE.mlab.window.watchdogMs +
+                SUITE.mlab.window.cleanupGuardMs <=
+              w.endAt
+            ) {
+              await execute(
+                ['ndt7_download', 'ndt7_upload'],
+                w.launchAt,
+                SUITE.mlab.window.watchdogMs,
+                Math.min(
+                  SUITE.mlab.window.watchdogMs,
+                  w.endAt - SUITE.mlab.window.cleanupGuardMs - now,
+                ),
+              );
+              w.mlabFinishedAt = clock.now();
+              lastHeavyEnd = clock.now();
+            } else
+              await sink.event('reference_unavailable', {
+                reason: 'window_expired',
+                roundId: plan.roundId,
+              });
+          }
+          await clock.wait(
+            Math.min(1000, Math.max(1, w.endAt - clock.now())),
+            workerWake.signal,
+          );
+          continue;
+        }
+        if (w?.admitted && !w.finished && now >= w.endAt) {
+          w.finished = true;
+          w.releasedAt = now;
+          await sink.event('round_window_released', {
+            roundId: plan.roundId,
+            ...w,
+          });
+        }
+      }
       const paperReady = paperEnabled
         ? readyPaperJobs(trip.paperSchedule, now)
         : { ready: [], skipped: [] };
@@ -602,6 +758,7 @@ export async function runSchedule(deps, options) {
           now + 60000 + Math.floor(random() * 120000);
       const heavyReady = now - lastHeavyEnd >= COLLECTOR_POLICY.heavySpacingMs;
       if (
+        !modern &&
         trip.mlab &&
         !trip.mlab.reserved &&
         trip.mlab.dueAt <= now &&
@@ -625,7 +782,10 @@ export async function runSchedule(deps, options) {
       }
       const paperCandidate = paperReady.ready.find(
         j =>
-          now + j.timeoutMs + 2000 <= trip.nextUploadAt &&
+          now + j.timeoutMs + 2000 <=
+            (modern
+              ? nextWindowDeadline(trip.roundPlan, now)
+              : trip.nextUploadAt) &&
           (j.type !== 'cdn_fetch' || heavyReady),
       );
       if (paperCandidate && paperCandidate.scheduledAt <= lightTime) {
@@ -641,7 +801,7 @@ export async function runSchedule(deps, options) {
                 'diagnostics',
                 job.type === 'dns_resolver'
                   ? PAPER_DNS_LIMIT
-                  : requestedPayload('traceroute', DIAGNOSTIC_CONFIG),
+                  : requestedPayload(job.type, DIAGNOSTIC_CONFIG),
               );
         if (!allowed) {
           await sink.event('probe_skipped', {
@@ -670,8 +830,22 @@ export async function runSchedule(deps, options) {
         .sort((a, b) => trip.due[a] - trip.due[b])
         .find(type => trip.due[type] <= now + COLLECTOR_POLICY.toleranceMs);
       if (candidate) {
-        const slot = takeDue(trip.due[candidate], now, INTERVALS[candidate]);
+        const slot = modern
+          ? takeRoundDue(candidate, trip.due[candidate], now, trip.roundPlan)
+          : takeDue(trip.due[candidate], now, INTERVALS[candidate]);
         trip.due[candidate] = slot.next;
+        if (slot.scheduledAt == null) {
+          if (slot.skipped) {
+            increment(health.expected, candidate, slot.skipped);
+            increment(health.skips, `busy_deadline:${candidate}`, slot.skipped);
+            await sink.event('probe_skipped', {
+              type: candidate,
+              count: slot.skipped,
+              reason: 'busy_deadline',
+            });
+          }
+          continue;
+        }
         increment(health.expected, candidate, slot.skipped + 1);
         if (slot.skipped) {
           increment(health.skips, `busy_deadline:${candidate}`, slot.skipped);

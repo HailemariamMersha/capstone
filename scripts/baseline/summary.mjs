@@ -46,6 +46,8 @@ export function protocolSummary(type, all) {
     .sort((a, b) => a - b);
   const separateTargets =
     type === 'cdn_fetch' ||
+    (['icmp_burst', 'tcp_connect'].includes(type) &&
+      new Set(rows.map(m => m.targetRole ?? 'primary')).size > 1) ||
     (type === 'traceroute' &&
       new Set(rows.map(m => m.targetId ?? m.targetHost)).size > 1);
   // Loss counts only probes that were sent and then answered or timed out.

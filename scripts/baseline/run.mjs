@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { createMlabLedger } from './mlab-ledger.mjs';
+import { SUITE, resolveSuite, configHash } from '../../src/config/suite.ts';
 /** Baseline runner. See docs/measurements/validation.md. Nothing is uploaded. */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -32,8 +34,8 @@ const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../..',
 );
-const GOOGLE = 'google.com';
-const VERSION = 'baseline-3';
+const GOOGLE = SUITE.light.icmpHost;
+const VERSION = 'baseline-4';
 const HELP = `Usage: npm run baseline:run -- [options]
 
   --duration 1h              how long to run (s, m or h)
@@ -41,8 +43,8 @@ const HELP = `Usage: npm run baseline:run -- [options]
   --phone-qualified-at TIME  run beside the phone; HH:MM:SS or ISO qualification time
   --phone-started-at TIME    coordinate Start buttons; qualification is explicitly assumed +60 s
   --paired-suite full|light  full suite on the shared link (default); light preserves the 30 s shift
-  --accept-mlab              include one NDT7 pair. Publishes your public IP and results
-                             to M-Lab and can use gigabytes (no byte cap).
+  --accept-mlab              enable the configured NDT7 windows. Publishes your public IP and results
+                             to M-Lab, subject to the shared 2.5 GB rolling allowance.
   --upload-pause 22s         length of the simulated upload gap
   --no-control               skip the extra router and lab-server probes
   --pcap                     also capture probe packets with tcpdump (needs root)
@@ -86,15 +88,21 @@ export const isTunnel = name =>
 /** Explicit scope is saved in every segment; M-Lab still requires publication consent. */
 export function pairingSettings(values) {
   if (values['phone-qualified-at'] && values['phone-started-at'])
-    throw new Error('Use either --phone-qualified-at or --phone-started-at, not both.');
+    throw new Error(
+      'Use either --phone-qualified-at or --phone-started-at, not both.',
+    );
   const paired = !!(values['phone-qualified-at'] || values['phone-started-at']);
   const pairedSuite = values['paired-suite'] ?? 'full';
   if (!['full', 'light'].includes(pairedSuite))
     throw new Error('--paired-suite must be full or light.');
   if (values['paired-suite'] && !paired)
-    throw new Error('--paired-suite requires --phone-qualified-at or --phone-started-at.');
+    throw new Error(
+      '--paired-suite requires --phone-qualified-at or --phone-started-at.',
+    );
   if (paired && pairedSuite === 'light' && values['accept-mlab'])
-    throw new Error('Light paired runs exclude M-Lab. Use --paired-suite full --accept-mlab.');
+    throw new Error(
+      'Light paired runs exclude M-Lab. Use --paired-suite full --accept-mlab.',
+    );
   return { paired, pairedSuite: paired ? pairedSuite : null };
 }
 
@@ -311,12 +319,29 @@ export function createRunner(settings, output, versions) {
     const id = output.newId();
     const sessionId = output.sessionId;
     const networkSnapshot = output.snapshot;
+    const targetRole =
+      paperJob?.targetId === SUITE.light.control.id
+        ? 'fixed_control'
+        : 'primary';
     const probe = {
-      icmp_burst: () => tools.icmpBurst(GOOGLE, { signal }),
+      icmp_burst: () =>
+        tools.icmpBurst(
+          paperJob?.targetId === SUITE.light.control.id
+            ? SUITE.light.control.host
+            : GOOGLE,
+          { signal },
+        ),
       udp_echo: () =>
         tools.udpEcho(settings.udpHost, settings.udpPort, id, { signal }),
       tcp_connect: () =>
-        tools.tcpConnect(`https://${GOOGLE}`, { signal, timeoutMs }),
+        tools.tcpConnect(`https://${SUITE.light.tcpHost}`, {
+          signal,
+          timeoutMs,
+          fixedAddress:
+            paperJob?.targetId === SUITE.light.control.id
+              ? SUITE.light.control.host
+              : null,
+        }),
       traceroute: () =>
         paperJob
           ? tools.paperTrace(paperJob, { signal })
@@ -339,7 +364,55 @@ export function createRunner(settings, output, versions) {
           id,
           { signal, timeoutMs },
         ),
-      ndt7_download: () => tools.ndt7(versions.ndt7, { signal, timeoutMs }),
+      ndt7_download: async () => {
+        const quota = settings.mlabLedger
+          ? await settings.mlabLedger
+              .reserve(id)
+              .catch(() => ({ allowed: false, reason: 'STORAGE' }))
+          : {
+              allowed: true,
+              remainingBytes:
+                SUITE.mlab.profiles[SUITE.mlab.profile].byteBudgetPer24h,
+            };
+        if (!quota.allowed)
+          return {
+            runs: [],
+            pair: ['download', 'upload'].map(direction => ({
+              type: `ndt7_${direction}`,
+              success: false,
+              value: null,
+              unit: 'Mbps',
+              errorType: 'skipped',
+              errorMessage: quota.reason,
+              durationMs: 0,
+              timestamp: new Date().toISOString(),
+            })),
+          };
+        const result = await tools.ndt7(versions.ndt7, {
+          signal,
+          timeoutMs,
+          remainingBytes: quota.remainingBytes,
+        });
+        let uncertain = false;
+        if (settings.mlabLedger)
+          await settings.mlabLedger
+            .settle(
+              id,
+              result.chargedBytes ?? quota.remainingBytes,
+              result.pair.some(r => !r.success),
+            )
+            .catch(() => {
+              uncertain = true;
+            });
+        for (const row of result.pair)
+          Object.assign((row.reference ??= {}), {
+            runId: id,
+            profile: SUITE.mlab.profile,
+            chargedBytes: result.chargedBytes ?? quota.remainingBytes,
+            ledgerUncertain: uncertain,
+          });
+        return result;
+      },
       control_gateway: () => tools.icmpBurst(settings.gateway, { signal }),
       control_icmp: () => tools.icmpBurst(settings.udpHost, { signal }),
       control_tcp: () =>
@@ -349,7 +422,11 @@ export function createRunner(settings, output, versions) {
       icmp_burst: 'baseline_ping_burst',
       udp_echo: 'baseline_udp_echo_python',
       tcp_connect: 'baseline_curl_tcp_connect',
-      traceroute: 'baseline_udp_traceroute',
+      traceroute:
+        PAPER_REGISTRY.traces.find(t => t.id === paperJob?.targetId)
+          ?.protocol === 'icmp'
+          ? 'baseline_icmp_traceroute'
+          : 'baseline_udp_traceroute',
       cdn_fetch: 'baseline_curl_cdn_phases',
       dns_resolver: 'baseline_curl_resolver_discovery',
       download: 'baseline_curl_download',
@@ -381,6 +458,13 @@ export function createRunner(settings, output, versions) {
       networkSnapshot,
       method: methods[type],
       ...fields,
+      ...(['icmp_burst', 'tcp_connect'].includes(type)
+        ? {
+            targetRole,
+            targetId: paperJob?.targetId ?? 'google_primary',
+            roundId: paperJob?.roundId,
+          }
+        : {}),
       raw: {
         library: toolName,
         version: versions[toolName] ?? 'unrecorded',
@@ -484,7 +568,10 @@ async function main() {
     udpPort: Number(values['udp-port'] ?? publicConfig.udpPort),
     mlab: values['accept-mlab'],
     allowVpn: values['allow-vpn'],
-    controls: !values['no-control'] && !values['phone-qualified-at'] && !values['phone-started-at'],
+    controls:
+      !values['no-control'] &&
+      !values['phone-qualified-at'] &&
+      !values['phone-started-at'],
     ...pairingSettings(values),
   };
   if (!settings.probeUrl || net.isIPv4(settings.udpHost ?? '') === false)
@@ -498,7 +585,9 @@ async function main() {
     : null;
   const phoneAt = values['phone-qualified-at']
     ? clockTime(values['phone-qualified-at'])
-    : phoneStartedAt === null ? null : phoneStartedAt + QUALIFICATION_MS;
+    : phoneStartedAt === null
+    ? null
+    : phoneStartedAt + QUALIFICATION_MS;
 
   console.log('Checking network and tools...');
   const { problems, warnings, environment } = await preflight(settings);
@@ -527,9 +616,10 @@ async function main() {
   )
     throw new Error(`Output already exists: ${directory}`);
   const now = Date.now();
-  const paired = phoneAt === null
-    ? undefined
-    : pairedTimes(phoneAt, now, settings.pairedSuite);
+  const paired =
+    phoneAt === null
+      ? undefined
+      : pairedTimes(phoneAt, now, settings.pairedSuite);
   const validationMode = !paired
     ? 'standalone_full_suite'
     : paired.suite === 'full'
@@ -557,16 +647,39 @@ async function main() {
         : [],
     pairing: paired
       ? {
-          phoneQualifiedAt: phoneStartedAt === null ? new Date(phoneAt).toISOString() : null,
-          phoneStartedAt: phoneStartedAt === null ? null : new Date(phoneStartedAt).toISOString(),
-          assumedPhoneQualifiedAt: phoneStartedAt === null ? null : new Date(phoneAt).toISOString(),
-          anchorSource: phoneStartedAt === null ? 'supplied_qualification_time' : 'start_time_plus_assumed_60_seconds',
+          phoneQualifiedAt:
+            phoneStartedAt === null ? new Date(phoneAt).toISOString() : null,
+          phoneStartedAt:
+            phoneStartedAt === null
+              ? null
+              : new Date(phoneStartedAt).toISOString(),
+          assumedPhoneQualifiedAt:
+            phoneStartedAt === null ? null : new Date(phoneAt).toISOString(),
+          anchorSource:
+            phoneStartedAt === null
+              ? 'supplied_qualification_time'
+              : 'start_time_plus_assumed_60_seconds',
           ...paired,
         }
       : null,
     icmpHost: GOOGLE,
     tcpServerUrl: `https://${GOOGLE}`,
     tracerouteHost: GOOGLE,
+    suiteConfig: resolveSuite({
+      probeUrl: settings.probeUrl,
+      udpHost: settings.udpHost,
+      udpPort: settings.udpPort,
+      probeRegion: environment.probeRegion ?? 'unconfirmed',
+    }),
+    configVersion: SUITE.configVersion,
+    configHash: configHash(
+      resolveSuite({
+        probeUrl: settings.probeUrl,
+        udpHost: settings.udpHost,
+        udpPort: settings.udpPort,
+        probeRegion: environment.probeRegion ?? 'unconfirmed',
+      }),
+    ),
     tracerouteMaxHops: tools.TRACE.maxHops,
     serverUrl: settings.probeUrl,
     udpHost: settings.udpHost,
@@ -576,6 +689,7 @@ async function main() {
   const sourceFiles = [
     'run.mjs',
     'schedule.mjs',
+    'mlab-ledger.mjs',
     'tools.mjs',
     'udp_burst.py',
     'summary.mjs',
@@ -586,6 +700,10 @@ async function main() {
   ]
     .map(name => `scripts/baseline/${name}`)
     .concat([
+      'src/config/suite.json',
+      'src/config/suite.ts',
+      'src/config/suiteData.cjs',
+      'src/trips/roundPlan.ts',
       'src/trips/model.ts',
       'src/trips/scheduler.ts',
       'src/measurements/paperSuite.ts',
@@ -633,6 +751,10 @@ async function main() {
     },
   });
   settings.gateway = environment.gateway;
+  if (settings.mlab)
+    settings.mlabLedger = createMlabLedger(
+      path.join(root, 'build/private/baseline-mlab-ledger.json'),
+    );
   const run = createRunner(settings, output, environment.versions);
 
   const helpers = [];
@@ -695,6 +817,7 @@ async function main() {
       {
         clock: realClock,
         run,
+        mlabAdmission: settings.mlabLedger?.admission,
         identity: async ({ timeoutMs, signal }) => {
           const { value } = await tools.fetchContext(settings.probeUrl, {
             timeoutMs,
@@ -733,6 +856,7 @@ async function main() {
         durationMs,
         uploadPauseMs,
         mlab: settings.mlab,
+        suiteConfig: config.suiteConfig,
         controls: config.controls,
         paired,
         signal: stop.signal,

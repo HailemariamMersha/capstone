@@ -117,6 +117,7 @@ const sameEndpoint = (p, b) => {
   return (
     !a.reason &&
     !c.reason &&
+    (p.targetRole ?? 'primary') === (b.targetRole ?? 'primary') &&
     a.protocol === c.protocol &&
     a.address === c.address &&
     a.port === c.port
@@ -171,7 +172,14 @@ const endOf = m => {
 };
 const overlaps = (a, b) => startOf(a) < endOf(b) && startOf(b) < endOf(a);
 
-function pairedResult(type, phone, baseline, environment, comparability, includeHeavyOverlap = false) {
+function pairedResult(
+  type,
+  phone,
+  baseline,
+  environment,
+  comparability,
+  includeHeavyOverlap = false,
+) {
   const excluded = [],
     eligible = { phone: [], baseline: [] };
   const source = {
@@ -256,8 +264,8 @@ function pairedResult(type, phone, baseline, environment, comparability, include
   return {
     pairs: n,
     sameTargetPairs: n,
-    heavyOverlapPairs: pairs.filter(([p, b]) =>
-      heavyOverlap(p, baseline) || heavyOverlap(b, phone),
+    heavyOverlapPairs: pairs.filter(
+      ([p, b]) => heavyOverlap(p, baseline) || heavyOverlap(b, phone),
     ).length,
     excludedCounts: Object.fromEntries(
       ['phone', 'baseline'].map(role => [
@@ -428,24 +436,85 @@ export function compare(
     ),
     comparability,
     flags,
-    phone: Object.fromEntries(types.map(t => [t, protocolSummary(t, phone)])),
+    phone: Object.fromEntries(
+      types.map(t => [
+        t,
+        protocolSummary(
+          t,
+          phone.filter(m => m.targetRole !== 'fixed_control'),
+        ),
+      ]),
+    ),
     baseline: Object.fromEntries(
-      types.map(t => [t, protocolSummary(t, baseline)]),
+      types.map(t => [
+        t,
+        protocolSummary(
+          t,
+          baseline.filter(m => m.targetRole !== 'fixed_control'),
+        ),
+      ]),
     ),
     controls: summarize(controls),
+    fixedControl: Object.fromEntries(
+      ['icmp_burst', 'tcp_connect'].map(t => [
+        t,
+        {
+          phone: protocolSummary(
+            t,
+            phone.filter(m => m.targetRole === 'fixed_control'),
+          ),
+          baseline: protocolSummary(
+            t,
+            baseline.filter(m => m.targetRole === 'fixed_control'),
+          ),
+          paired: pairedResult(
+            t,
+            phone.filter(m => m.targetRole === 'fixed_control'),
+            baseline.filter(m => m.targetRole === 'fixed_control'),
+            environment,
+            comparability,
+          ),
+          sharedLoad: fullSharedLoad
+            ? pairedResult(
+                t,
+                phone.filter(m => m.targetRole === 'fixed_control'),
+                baseline.filter(m => m.targetRole === 'fixed_control'),
+                environment,
+                comparability,
+                true,
+              )
+            : null,
+        },
+      ]),
+    ),
     paired: Object.fromEntries(
       PAIRED_TYPES.map(t => [
         t,
-        pairedResult(t, phone, baseline, environment, comparability),
+        pairedResult(
+          t,
+          phone.filter(m => m.targetRole !== 'fixed_control'),
+          baseline.filter(m => m.targetRole !== 'fixed_control'),
+          environment,
+          comparability,
+        ),
       ]),
     ),
     sharedLoad: fullSharedLoad
       ? {
           mode: 'paired_full_shared_load',
-          paired: Object.fromEntries(PAIRED_TYPES.map(t => [
-            t,
-            pairedResult(t, phone, baseline, environment, comparability, true),
-          ])),
+          paired: Object.fromEntries(
+            PAIRED_TYPES.map(t => [
+              t,
+              pairedResult(
+                t,
+                phone.filter(m => m.targetRole !== 'fixed_control'),
+                baseline.filter(m => m.targetRole !== 'fixed_control'),
+                environment,
+                comparability,
+                true,
+              ),
+            ]),
+          ),
         }
       : null,
     scheduling: Object.fromEntries(
@@ -514,9 +583,17 @@ export function markdown(r) {
 Both devices ran the suite on the shared connection. These are observations under shared load, not an unloaded agreement or independent capacity test. The table above retains the overlap-excluded subset.
 
 ${table(
-  ['Measurement', 'Pairs', 'Pairs with known heavy overlap', 'Median phone minus baseline'],
+  [
+    'Measurement',
+    'Pairs',
+    'Pairs with known heavy overlap',
+    'Median phone minus baseline',
+  ],
   Object.entries(r.sharedLoad.paired).map(([type, value]) => [
-    type, value.pairs, value.heavyOverlapPairs, f(value.medianDifferenceMs, 1, ' ms'),
+    type,
+    value.pairs,
+    value.heavyOverlapPairs,
+    f(value.medianDifferenceMs, 1, ' ms'),
   ]),
 )}
 
@@ -587,6 +664,29 @@ Unknown or mixed destinations, failed/interrupted attempts, invalid clocks, know
 See [individual paired observations](paired.csv), [every excluded measurement and reason](excluded.csv), and [saved input sessions and provenance](inputs.json).
 
 ${shared}
+
+## Fixed-IP control, kept separate from primary
+
+142.250.190.238 is pinned on both devices. Its location is not inferred from the address. Primary google.com results above remain separate.
+
+${table(
+  [
+    'Measurement',
+    'Phone attempts',
+    'Baseline attempts',
+    'Matched pairs',
+    'Median phone minus baseline',
+  ],
+  Object.entries(r.fixedControl ?? {}).map(([type, v]) => [
+    type,
+    v.phone.attempts,
+    v.baseline.attempts,
+    v.paired.pairs,
+    f(v.paired.medianDifferenceMs, 1, ' ms'),
+  ]),
+)}
+
+See [fixed-control paired observations](fixed-control-paired.csv). All destination, timing, outcome and overlap checks still apply.
 
 ## Is UDP slow, or is the server far away?
 
@@ -762,24 +862,73 @@ export async function saveComparison(directory, result, inputs) {
   await writePrivate(directory, 'comparison.json', result);
   await writePrivate(directory, 'comparison.md', markdown(result));
   const pairedColumns = [
-    'type', 'protocol', 'address', 'port',
-    'phoneMeasurementId', 'baselineMeasurementId',
-    'phoneSessionId', 'baselineSessionId',
-    'phoneStartedAt', 'baselineStartedAt', 'separationMs',
-    'phoneValueMs', 'baselineValueMs', 'differenceMs',
-    'phoneOtherDeviceHeavyOverlap', 'baselineOtherDeviceHeavyOverlap',
+    'type',
+    'protocol',
+    'address',
+    'port',
+    'phoneMeasurementId',
+    'baselineMeasurementId',
+    'phoneSessionId',
+    'baselineSessionId',
+    'phoneStartedAt',
+    'baselineStartedAt',
+    'separationMs',
+    'phoneValueMs',
+    'baselineValueMs',
+    'differenceMs',
+    'phoneOtherDeviceHeavyOverlap',
+    'baselineOtherDeviceHeavyOverlap',
     'baselineRawFile',
   ];
+  await writePrivate(directory, 'paired.csv', csv(pairedColumns, paired));
   await writePrivate(
     directory,
-    'paired.csv',
-    csv(pairedColumns, paired),
+    'fixed-control-paired.csv',
+    csv(
+      pairedColumns,
+      Object.values(result.fixedControl ?? {}).flatMap(v => v.paired.records),
+    ),
+  );
+  await writePrivate(
+    directory,
+    'fixed-control-excluded.csv',
+    csv(
+      [
+        'role',
+        'measurementId',
+        'sessionId',
+        'type',
+        'startedAt',
+        'protocol',
+        'address',
+        'port',
+        'reason',
+        'valueMs',
+        'rawFile',
+      ],
+      Object.values(result.fixedControl ?? {}).flatMap(v => v.paired.excluded),
+    ),
   );
   if (result.sharedLoad)
-    await writePrivate(directory, 'shared-load-paired.csv', csv(
-      pairedColumns,
-      Object.values(result.sharedLoad.paired).flatMap(value => value.records),
-    ));
+    await writePrivate(
+      directory,
+      'fixed-control-shared-load-paired.csv',
+      csv(
+        pairedColumns,
+        Object.values(result.fixedControl ?? {}).flatMap(
+          v => v.sharedLoad?.records ?? [],
+        ),
+      ),
+    );
+  if (result.sharedLoad)
+    await writePrivate(
+      directory,
+      'shared-load-paired.csv',
+      csv(
+        pairedColumns,
+        Object.values(result.sharedLoad.paired).flatMap(value => value.records),
+      ),
+    );
   await writePrivate(
     directory,
     'excluded.csv',

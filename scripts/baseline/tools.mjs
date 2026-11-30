@@ -1,3 +1,5 @@
+import { parseCache } from '../../src/measurements/cache.ts';
+import { SUITE } from '../../src/config/suite.ts';
 /** Standard terminal tools and their output parsers. Linux (iputils) and macOS. */
 import { spawn } from 'node:child_process';
 import { randomBytes, createHash } from 'node:crypto';
@@ -29,16 +31,20 @@ import { realClock } from './schedule.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const MAX_OUTPUT = 8 * 1024 * 1024;
 export const TRACE = {
-  maxHops: 20,
-  perHop: 3,
+  maxHops: SUITE.traceroute.maxHops,
+  perHop: SUITE.traceroute.probesPerHop,
   port: 33434,
-  packetBytes: 60,
-  deadlineMs: 45000,
+  packetBytes: SUITE.traceroute.probeBytes + 28,
+  deadlineMs: SUITE.traceroute.deadlineMs,
 };
 export const ICMP_TIMEOUT_MS = 2000;
 
 /** Runs one tool. Never rejects: failures are part of the evidence. */
-export function exec(command, args, { signal, timeoutMs, input } = {}) {
+export function exec(
+  command,
+  args,
+  { signal, timeoutMs, input, onStdout } = {},
+) {
   return new Promise(resolve => {
     const startedAt = Date.now();
     const started = performance.now();
@@ -82,6 +88,7 @@ export function exec(command, args, { signal, timeoutMs, input } = {}) {
       ? setTimeout(() => kill('timeout'), timeoutMs)
       : undefined;
     child.stdout.on('data', d => {
+      onStdout?.(d.toString('utf8'));
       if (stdoutBytes < MAX_OUTPUT)
         stdoutChunks.push(d.subarray(0, MAX_OUTPUT - stdoutBytes));
       stdoutBytes += d.length;
@@ -287,6 +294,10 @@ export async function udpEcho(host, port, nonce, { signal, run = exec }) {
       String(port),
       '--nonce',
       nonce,
+      '--count',
+      String(UDP_SAMPLE_COUNT),
+      '--interval',
+      String(SAMPLE_INTERVAL_MS / 1000),
     ],
     { signal, timeoutMs: 15000 },
   );
@@ -384,7 +395,10 @@ export function parseCurl(stdout) {
   }
 }
 
-export async function tcpConnect(url, { signal, timeoutMs, run = exec }) {
+export async function tcpConnect(
+  url,
+  { signal, timeoutMs, fixedAddress, run = exec },
+) {
   const target = new URL(url);
   const timestamp = new Date().toISOString();
   const seconds = String(timeoutMs / 1000);
@@ -394,6 +408,12 @@ export async function tcpConnect(url, { signal, timeoutMs, run = exec }) {
     'curl',
     [
       ...CURL,
+      ...(fixedAddress
+        ? [
+            '--resolve',
+            `${target.hostname}:${target.port || 443}:${fixedAddress}`,
+          ]
+        : []),
       '-I',
       '-o',
       os.devNull,
@@ -688,16 +708,21 @@ export async function probeRegion(serverUrl, { timeoutMs, run = exec }) {
 
 // ---- traceroute -----------------------------------------------------------
 
-export function tracerouteArgs(host, platform = process.platform) {
+export function tracerouteArgs(
+  host,
+  platform = process.platform,
+  protocol = 'udp',
+) {
   return [
     ...(platform === 'darwin' ? [] : ['-4', '-N', '1']),
+    ...(protocol === 'icmp' ? ['-I'] : []),
     '-n',
     '-m',
     String(TRACE.maxHops),
     '-q',
     String(TRACE.perHop),
     '-w',
-    '1',
+    String(SUITE.traceroute.perProbeTimeoutMs / 1000),
     '-p',
     String(TRACE.port),
     host,
@@ -709,7 +734,7 @@ export function tracerouteArgs(host, platform = process.platform) {
  * macOS prints the header on stderr and continues a hop with a new router on an
  * indented line; Linux prints the header on stdout and keeps each hop on one line.
  */
-export function parseTraceroute({ stdout, stderr }) {
+export function parseTraceroute({ stdout, stderr }, protocol = 'udp') {
   const target =
     /^traceroute to \S+ \(([0-9.]+)\)/m.exec(`${stderr}\n${stdout}`)?.[1] ??
     null;
@@ -736,7 +761,12 @@ export function parseTraceroute({ stdout, stderr }) {
           hop,
           address,
           rttMs: Number(token),
-          kind: address === target ? 'port_unreachable' : 'time_exceeded',
+          kind:
+            address === target
+              ? protocol === 'icmp'
+                ? 'echo_reply'
+                : 'port_unreachable'
+              : 'time_exceeded',
         });
       } else if (token.startsWith('!') && samples.length) {
         const last = samples[samples.length - 1];
@@ -755,14 +785,18 @@ export function parseTraceroute({ stdout, stderr }) {
 
 export async function traceroute(
   host,
-  { signal, run = exec, timeoutMs = TRACE.deadlineMs },
+  { signal, run = exec, timeoutMs = TRACE.deadlineMs, protocol = 'udp' },
 ) {
   const timestamp = new Date().toISOString();
-  const outcome = await run('traceroute', tracerouteArgs(host), {
-    signal,
-    timeoutMs,
-  });
-  const parsed = parseTraceroute(outcome);
+  const outcome = await run(
+    'traceroute',
+    tracerouteArgs(host, process.platform, protocol),
+    {
+      signal,
+      timeoutMs,
+    },
+  );
+  const parsed = parseTraceroute(outcome, protocol);
   const samples = parsed.samples.map((s, sequence) => ({
     sequence,
     remote: parsed.target,
@@ -772,7 +806,9 @@ export async function traceroute(
     icmpCode: null,
     ...s,
   }));
-  const terminal = samples.filter(s => s.kind === 'port_unreachable');
+  const terminal = samples.filter(s =>
+    ['port_unreachable', 'echo_reply'].includes(s.kind),
+  );
   const reachedHop = terminal.length
     ? Math.min(...terminal.map(s => s.hop))
     : null;
@@ -805,7 +841,7 @@ export async function traceroute(
       baseline: { resolvedAddress: parsed.target },
       route: {
         library: 'traceroute',
-        protocol: 'udp',
+        protocol,
         maxHops: TRACE.maxHops,
         probesPerHop: TRACE.perHop,
         probeBytes: TRACE.packetBytes - 28,
@@ -848,6 +884,8 @@ export function parseNdt7(stdout) {
     else if (event.Key === 'complete') entry.complete = true;
     else if (event.Key === 'error') entry.failure = value.Failure ?? 'unknown';
     else if (event.Key === 'measurement') {
+      if (value.ConnectionInfo?.UUID)
+        entry.measurementUuid = value.ConnectionInfo.UUID;
       const app = value.AppInfo;
       const tcp = value.TCPInfo;
       if (value.Origin === 'client' && app)
@@ -874,22 +912,77 @@ export function parseNdt7(stdout) {
   return result;
 }
 
-export async function ndt7(version, { signal, timeoutMs, run = exec }) {
+export async function ndt7(
+  version,
+  { signal, timeoutMs, remainingBytes = Infinity, run = exec },
+) {
   const timestamp = new Date().toISOString();
+  const stop = new AbortController();
+  const cancel = () => stop.abort();
+  signal?.addEventListener('abort', cancel);
+  if (signal?.aborted) cancel();
+  let pendingText = '',
+    capped = false;
+  const counters = { download: 0, upload: 0 };
+  const onStdout = chunk => {
+    pendingText += chunk;
+    const lines = pendingText.split('\n');
+    pendingText = lines.pop();
+    for (const line of lines) {
+      try {
+        const event = JSON.parse(line),
+          value = event.Value;
+        if (
+          event.Key === 'measurement' &&
+          value?.Origin === 'client' &&
+          value.AppInfo &&
+          value.Test in counters
+        ) {
+          counters[value.Test] = Math.max(
+            counters[value.Test],
+            value.AppInfo.NumBytes,
+          );
+          if (counters.download + counters.upload >= remainingBytes) {
+            capped = true;
+            stop.abort();
+          }
+        }
+      } catch {
+        /* A fragmented/non-JSON log line is not a measurement. */
+      }
+    }
+  };
   const outcome = await run('ndt7-client', ['-format=json'], {
-    signal,
+    signal: stop.signal,
     timeoutMs,
+    onStdout,
   });
+  signal?.removeEventListener('abort', cancel);
   const parsed = parseNdt7(outcome.stdout);
   return {
     runs: [outcome],
+    chargedBytes: outcome.spawnError
+      ? 0
+      : [parsed.download, parsed.upload].every(
+          r => r.client?.bytes != null && r.complete && !r.failure,
+        ) && !outcome.stoppedBy
+      ? parsed.download.client.bytes + parsed.upload.client.bytes
+      : null,
     pair: ['download', 'upload'].map(direction => {
       const r = parsed[direction];
       const counter = direction === 'download' ? r.client : r.server;
       const success =
         r.complete && !r.failure && counter?.bytes > 0 && counter.seconds > 0;
+      const rateLimited =
+        /(?:rate.?limit|too many requests|(?:http|status)[^0-9]{0,15}(?:429|204)\b)/i.test(
+          [r.failure, outcome.stderr].filter(Boolean).join(' '),
+        );
       const stopReason = success
         ? 'complete'
+        : rateLimited
+        ? 'rate_limit'
+        : capped
+        ? 'data_threshold'
         : outcome.stoppedBy ??
           (r.failure || outcome.spawnError ? 'network' : 'invalid_response');
       return {
@@ -899,20 +992,38 @@ export async function ndt7(version, { signal, timeoutMs, run = exec }) {
         value: success ? (counter.bytes * 8) / counter.seconds / 1e6 : null,
         unit: 'Mbps',
         success,
-        errorType: success ? null : stopReason,
+        errorType: success
+          ? null
+          : rateLimited
+          ? 'skipped'
+          : capped
+          ? 'cancelled'
+          : stopReason,
         errorMessage: success
           ? null
-          : `NDT7 reference: ${r.failure ?? outcome.spawnError ?? stopReason}.`,
+          : `NDT7 reference: ${stopReason}. Raw terminal evidence is stored separately.`,
         requestedBytes: null,
         transferredBytes: r.client?.bytes ?? null,
         probeServer: r.host ? `wss://${r.host}/ndt/v7/${direction}` : '',
         targetHost: r.host ?? undefined,
         reference: {
+          measurementUuid: r.measurementUuid ?? null,
           library: 'ndt7-client-go',
           version,
           source: direction === 'download' ? 'client' : 'server',
           stopReason,
-          byteThreshold: null,
+          byteThreshold: Number.isFinite(remainingBytes)
+            ? remainingBytes
+            : null,
+          observedPartialMbps:
+            !success && r.client?.seconds > 0
+              ? (r.client.bytes * 8) / r.client.seconds / 1e6
+              : null,
+          observedPartialSource: !success && r.client ? 'client' : null,
+          observedPartialBytes: !success ? r.client?.bytes ?? null : null,
+          observedPartialElapsedSeconds: !success
+            ? r.client?.seconds ?? null
+            : null,
           clientBytes: r.client?.bytes ?? null,
           serverBytes: r.server?.bytes ?? null,
           elapsedSeconds: counter?.seconds ?? null,
@@ -1043,6 +1154,8 @@ export async function paperHttp(job, { signal, run = exec }) {
       remoteAddress: parsed?.remoteAddress ?? null,
       httpVersion: parsed?.httpVersion ?? null,
       headers,
+      cache: parseCache(headers),
+      edgeCodes: parseCache(headers).edgeCodes,
       ...(job.type === 'dns_resolver'
         ? {
             configuredDnsServers: dns.getServers(),
@@ -1165,6 +1278,7 @@ export async function paperTrace(
       signal,
       run,
       timeoutMs: remainingMs,
+      protocol: spec.protocol,
     });
     return {
       ...result,
