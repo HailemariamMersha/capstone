@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { PAPER_REGISTRY } from '../../src/measurements/paperSuite';
-import { SUITE } from '../../src/config/suite';
+import { SUITE } from '../../src/config/suiteConfig';
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { api, download } from '@/lib/client';

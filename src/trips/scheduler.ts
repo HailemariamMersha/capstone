@@ -1,4 +1,4 @@
-import { SUITE } from '../config/suite.ts';
+import { SUITE } from '../config/suiteConfig.ts';
 import type { ProbeType } from '../measurements/types';
 
 export const COLLECTOR_POLICY = SUITE.collector;

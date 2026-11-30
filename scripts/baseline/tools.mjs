@@ -1,5 +1,5 @@
 import { parseCache } from '../../src/measurements/cache.ts';
-import { SUITE } from '../../src/config/suite.ts';
+import { SUITE } from '../../src/config/suiteConfig.ts';
 /** Standard terminal tools and their output parsers. Linux (iputils) and macOS. */
 import { spawn } from 'node:child_process';
 import { randomBytes, createHash } from 'node:crypto';

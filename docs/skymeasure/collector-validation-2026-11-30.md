@@ -27,7 +27,7 @@ ASN remains the admission criterion with no new participant sign-in screen. Rout
 
 | Check | Result |
 | --- | --- |
-| Mobile/core Jest | 402 tests across 49 suites passed |
+| Mobile/core Jest | 403 tests across 50 suites passed |
 | Backend pytest on disposable SQLite | 75 passed; one optional PostgreSQL-specific check skipped |
 | Mac/reference fixtures | 66 passed |
 | Dashboard browser fixtures | 25 passed |
@@ -51,13 +51,15 @@ The requested matched replay demonstrating an improvement against approximately 
 
 ## Device and staging acceptance
 
-The connected Samsung Galaxy A34 was observed running the installed 1.3.0 foreground task. It was not force-stopped, cleared or replaced merely to run instrumentation. Installing an update or instrumentation can restart that active application. Existing phone evidence stays intact.
+The connected Samsung Galaxy A34 initially had a 1.3.0 foreground task. It was not force-stopped or cleared. After that service stopped, installing the candidate preserved its data. The release launch check caught a resolver mismatch: Metro selected raw `suite.json` for extensionless `suite` imports, whereas Jest preferred `suite.ts`. The validated code module is now named `suiteConfig.ts`; all consumers and build inputs use that unambiguous path. A regression check uses Metro's real resolver for consent, defaults and benchmark startup, and the pilot builder requires it before packaging. Rebuilt phone-launch results belong in the local release receipt; this fix alone is not measurement validation.
 
 Still required for this build: a consented physical ground run with the new APK; a locked/background Stop-to-final-receipt timing check; paired fixed-IP and primary comparisons; Facebook ICMP reached/hops outcome; direct Wi-Fi, captive Wi-Fi/cellular and VPN protocol checks; controlled delay/loss/rate experiments; and the Android lock/Recents/reboot/force-stop matrix. Simulations and previous-version phone successes do not satisfy those checks. No new live M-Lab run was launched during code validation.
 
 The isolated candidate release passed a live read-only PostgreSQL preflight over two existing trips (eight protocol groups and two control views). Its private loopback API returned healthy status and rejected an unauthenticated schedule-window request with HTTP 401. Previous paper consent remained accepted and both paper-core-v1/v2 were recognized.
 
 The lab API was then switched to `rounds-20261130-v140-f5dd94f`, retaining `paper-20261125-v130-b2301f1` for rollback. Post-switch loopback health returned HTTP 200 and unauthenticated researcher access returned HTTP 401. The separate UDP service remained active with the same process ID; the temporary preview service was stopped. No unrelated services or DigitalOcean resources were changed. APK configuration/signature checks and deployment receipts are local build artifacts; their results do not replace the pending physical checks above.
+
+External HTTPS health, authentication denial, fixed-size probe responses, CORS and disabled legacy ingestion passed. Two faster smoke bursts each received 19/20 UDP replies; a reference burst at the app's actual 250 ms spacing received 20/20. The UDP service was not changed. These small checks show reachability at that time, not a reliability estimate or an explanation for the historical phone/reference RTT difference.
 
 The backend update is additive JSON/configuration and query support, with no destructive schema migration. Deploy only the isolated SkyMeasure API, retain the previous release for rollback and verify unauthenticated researcher denial plus old/new-policy ingestion before distributing the APK. The separate UDP service, unrelated shared-host applications and DigitalOcean rollback host must remain unchanged.
 

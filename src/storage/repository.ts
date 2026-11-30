@@ -1,4 +1,4 @@
-import { SUITE } from '../config/suite';
+import { SUITE } from '../config/suiteConfig';
 import { Buffer } from 'buffer';
 import {
   SCHEMA,

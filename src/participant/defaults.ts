@@ -1,4 +1,4 @@
-import { SUITE } from '../config/suite';
+import { SUITE } from '../config/suiteConfig';
 import { DEFAULT_SESSION_CONFIG } from '../sessions/config';
 import config from '../config/public.json';
 import type { MeasurementConfig } from '../sessions/types';

@@ -167,7 +167,7 @@ android.sourceSets.main.assets.srcDir(paperAssets)
 def generatePaperAssets = tasks.register("generatePaperAssets", Exec) {
     inputs.file(rootProject.file("../src/measurements/paperSuite.ts"))
     inputs.file(rootProject.file("../src/config/suite.json"))
-    inputs.file(rootProject.file("../src/config/suite.ts"))
+    inputs.file(rootProject.file("../src/config/suiteConfig.ts"))
     inputs.file(rootProject.file("../src/config/suiteData.cjs"))
     inputs.file(rootProject.file("../scripts/build-paper-assets.cjs"))
     outputs.file(paperAssets.map { it.file("paper-suite.json") })

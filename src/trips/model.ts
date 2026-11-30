@@ -1,4 +1,4 @@
-import { SUITE } from '../config/suite.ts';
+import { SUITE } from '../config/suiteConfig.ts';
 import {
   PAPER_POLICY_VERSION,
   type PaperSchedule,
@@ -115,7 +115,7 @@ export interface Evidence {
 }
 export interface Trip {
   measurementSuiteVersion?: string;
-  suiteConfig?: import('../config/suite').EffectiveSuite;
+  suiteConfig?: import('../config/suiteConfig').EffectiveSuite;
   configHash?: string;
   configVersion?: number;
   roundPlan?: import('./roundPlan').RoundPlan;

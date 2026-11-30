@@ -1,4 +1,4 @@
-import { SUITE } from '../../src/config/suite';
+import { SUITE } from '../../src/config/suiteConfig';
 /** Source-linked explanations of the current Android collector, not executable examples. */
 export interface MeasurementMethod {
   name: string;

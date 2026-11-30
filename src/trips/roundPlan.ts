@@ -3,7 +3,7 @@ import {
   configHash,
   type SuiteConfig,
   type MlabProfile,
-} from '../config/suite.ts';
+} from '../config/suiteConfig.ts';
 
 export interface RoundWindow {
   id: string;

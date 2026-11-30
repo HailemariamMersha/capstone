@@ -3,7 +3,7 @@ import {
   validateSuite,
   loadSuite,
   configHash,
-} from '../src/config/suite';
+} from '../src/config/suiteConfig';
 import {
   planRound,
   admitRoundWindow,

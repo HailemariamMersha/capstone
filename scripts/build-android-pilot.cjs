@@ -41,6 +41,9 @@ try {
   const sourceDirty = Boolean(
     run('git', ['status', '--porcelain', '--untracked-files=normal']).trim(),
   );
+  run(process.execPath, ['scripts/check-suite-resolution.cjs'], {
+    stdio: 'inherit',
+  });
   run(process.execPath, ['scripts/configure-skymeasure.cjs'], {
     stdio: 'inherit',
   });
@@ -102,7 +105,7 @@ try {
       '--experimental-strip-types',
       '--input-type=module',
       '-e',
-      "import {PAPER_REGISTRY} from './src/measurements/paperSuite.ts'; import {SUITE,configHash} from './src/config/suite.ts'; process.stdout.write(JSON.stringify({...PAPER_REGISTRY,suite:SUITE,bundledConfigHash:configHash(SUITE)}))",
+      "import {PAPER_REGISTRY} from './src/measurements/paperSuite.ts'; import {SUITE,configHash} from './src/config/suiteConfig.ts'; process.stdout.write(JSON.stringify({...PAPER_REGISTRY,suite:SUITE,bundledConfigHash:configHash(SUITE)}))",
     ]),
   );
   if (JSON.stringify(packagedRegistry) !== JSON.stringify(sourceRegistry))

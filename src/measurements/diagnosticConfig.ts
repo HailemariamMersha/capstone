@@ -1,4 +1,4 @@
-import { SUITE } from '../config/suite.ts';
+import { SUITE } from '../config/suiteConfig.ts';
 import type { MeasurementConfig } from '../sessions/types';
 import type { ProbeType } from './types';
 

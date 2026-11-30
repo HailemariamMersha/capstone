@@ -1,4 +1,4 @@
-import { SUITE } from '../config/suite';
+import { SUITE } from '../config/suiteConfig';
 import React, { useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { Button, Text } from 'react-native-paper';

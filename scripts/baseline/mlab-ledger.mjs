@@ -7,7 +7,7 @@ import {
   unlink,
 } from 'node:fs/promises';
 import path from 'node:path';
-import { SUITE } from '../../src/config/suite.ts';
+import { SUITE } from '../../src/config/suiteConfig.ts';
 
 /** Explicitly authorized reference runs share one local rolling ledger. */
 export function createMlabLedger(file, now = Date.now) {

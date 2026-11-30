@@ -3,7 +3,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 (async () => {
   const { SUITE, configHash, validateSuite } = await import(
-    pathToFileURL(path.resolve('src/config/suite.ts')).href
+    pathToFileURL(path.resolve('src/config/suiteConfig.ts')).href
   );
   validateSuite(SUITE);
   if (!process.argv.includes('--docs')) {

@@ -1,4 +1,4 @@
-import { SUITE } from '../config/suite.ts';
+import { SUITE } from '../config/suiteConfig.ts';
 /** One validated configuration feeds phone, Android assets and reference harness. */
 export const PAPER_SUITE_VERSION = SUITE.suiteVersion;
 export const PAPER_POLICY_VERSION = SUITE.policyVersion;

@@ -1,4 +1,4 @@
-import { SUITE, configHash } from '../../src/config/suite.ts';
+import { SUITE, configHash } from '../../src/config/suiteConfig.ts';
 import {
   planRound,
   admitRoundWindow,

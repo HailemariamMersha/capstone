@@ -1,4 +1,4 @@
-import { SUITE, type MlabProfile } from '../config/suite';
+import { SUITE, type MlabProfile } from '../config/suiteConfig';
 import { NativeModules } from 'react-native';
 import { RESEARCH_CONSENT } from '../participant/consent';
 import { secureStorage } from '../auth/client';

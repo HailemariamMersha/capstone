@@ -1,4 +1,4 @@
-import { SUITE } from '../config/suite';
+import { SUITE } from '../config/suiteConfig';
 import { NativeModules, Platform } from 'react-native';
 import type {
   Measurement,

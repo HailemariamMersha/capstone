@@ -2,7 +2,7 @@ import type { ProbeConfig } from '../measurements/types';
 
 export interface MeasurementConfig extends ProbeConfig {
   measurementSuiteVersion?: string;
-  suiteConfig?: import('../config/suite').EffectiveSuite;
+  suiteConfig?: import('../config/suiteConfig').EffectiveSuite;
   configHash?: string;
   configVersion?: number;
   paperRegistry?: typeof import('../measurements/paperSuite').PAPER_REGISTRY;

@@ -1,5 +1,5 @@
 import { parseCache } from './cache';
-import { SUITE } from '../config/suite';
+import { SUITE } from '../config/suiteConfig';
 import { NativeModules } from 'react-native';
 import type { Measurement, ProbeErrorType } from './types';
 import { runTraceroute } from './traceroute';

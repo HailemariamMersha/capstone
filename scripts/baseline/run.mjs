@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createMlabLedger } from './mlab-ledger.mjs';
-import { SUITE, resolveSuite, configHash } from '../../src/config/suite.ts';
+import { SUITE, resolveSuite, configHash } from '../../src/config/suiteConfig.ts';
 /** Baseline runner. See docs/measurements/validation.md. Nothing is uploaded. */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -701,7 +701,7 @@ async function main() {
     .map(name => `scripts/baseline/${name}`)
     .concat([
       'src/config/suite.json',
-      'src/config/suite.ts',
+      'src/config/suiteConfig.ts',
       'src/config/suiteData.cjs',
       'src/trips/roundPlan.ts',
       'src/trips/model.ts',

@@ -1,4 +1,4 @@
-import { SUITE, resolveSuite, configHash } from '../config/suite';
+import { SUITE, resolveSuite, configHash } from '../config/suiteConfig';
 import {
   planRound,
   admitRoundWindow,
