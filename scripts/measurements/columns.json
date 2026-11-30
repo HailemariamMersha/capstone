@@ -903,7 +903,7 @@
     },
     "signalStrength": {
       "datatype": "integer",
-      "units": "0\u2013100 scale",
+      "units": "0–100 scale",
       "meaning": "NetInfo Wi-Fi strength, not dBm or satellite RF signal strength.",
       "source": "n.signalStrength <- NetInfo.details.strength",
       "example": 99,
@@ -1743,7 +1743,7 @@
         "dns.csv",
         "traceroute.csv"
       ],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "targetMode": {
       "datatype": "string",
@@ -1759,7 +1759,7 @@
         "dns.csv",
         "traceroute.csv"
       ],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "resolvedAddress": {
       "datatype": "string",
@@ -1775,7 +1775,7 @@
         "dns.csv",
         "traceroute.csv"
       ],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "roundId": {
       "datatype": "string",
@@ -1789,9 +1789,10 @@
         "measurements.csv",
         "cdn.csv",
         "dns.csv",
-        "traceroute.csv"
+        "traceroute.csv",
+        "schedule-windows.csv"
       ],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "resolutionMs": {
       "datatype": "number",
@@ -1807,7 +1808,7 @@
         "dns.csv",
         "traceroute.csv"
       ],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "suiteVersion": {
       "datatype": "string",
@@ -1818,7 +1819,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "provider": {
       "datatype": "string",
@@ -1829,7 +1830,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "url": {
       "datatype": "string",
@@ -1840,7 +1841,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "bodyBytes": {
       "datatype": "integer",
@@ -1851,7 +1852,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "chargedBytes": {
       "datatype": "integer",
@@ -1862,7 +1863,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "byteLimit": {
       "datatype": "integer",
@@ -1873,7 +1874,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "bodyComplete": {
       "datatype": "boolean",
@@ -1884,7 +1885,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "contentMatches": {
       "datatype": "boolean",
@@ -1895,7 +1896,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "sha256": {
       "datatype": "string",
@@ -1906,7 +1907,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "dnsLookupMs": {
       "datatype": "number",
@@ -1917,7 +1918,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "tcpConnectMs": {
       "datatype": "number",
@@ -1928,7 +1929,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "tlsHandshakeMs": {
       "datatype": "number",
@@ -1939,7 +1940,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "responseHeadersAfterMs": {
       "datatype": "number",
@@ -1950,7 +1951,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "bodyReadMs": {
       "datatype": "number",
@@ -1961,7 +1962,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "totalMs": {
       "datatype": "number",
@@ -1972,7 +1973,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "remoteAddress": {
       "datatype": "string",
@@ -1983,7 +1984,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "httpVersion": {
       "datatype": "string",
@@ -1994,7 +1995,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "headers": {
       "datatype": "JSON object",
@@ -2007,7 +2008,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "edgeCodes": {
       "datatype": "JSON array",
@@ -2018,7 +2019,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "configuredDnsServers": {
       "datatype": "JSON array",
@@ -2029,7 +2030,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "observedResolverIp": {
       "datatype": "string",
@@ -2040,7 +2041,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "resolverStatus": {
       "datatype": "string",
@@ -2051,7 +2052,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "resolverUnavailableReason": {
       "datatype": "string",
@@ -2062,7 +2063,7 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
     },
     "privateDnsActive": {
       "datatype": "boolean",
@@ -2073,7 +2074,293 @@
       "calculation": "Copied from the stated source; monotonic phase differences are calculated by the recorded OkHttp adapter.",
       "blank": "Not observed, not applicable or not completed; never substitute zero.",
       "applicableFiles": ["measurements.csv", "cdn.csv", "dns.csv"],
-      "applicableRows": "Paper-core-v1 HTTP or traceroute attempts, as applicable."
+      "applicableRows": "Paper-core HTTP or traceroute attempts, as applicable."
+    },
+    "windowId": {
+      "datatype": "string",
+      "units": "none",
+      "meaning": "Stable round-specific reservation ID.",
+      "source": "round/window lifecycle event details",
+      "example": "1795910400000:0:mlab",
+      "calculation": "Join lifecycle events by their common window.id; the ID is not a measurement ID.",
+      "blank": "Not recorded or not yet observed; never replace with zero.",
+      "applicableFiles": ["schedule-windows.csv"],
+      "applicableRows": "Conditional M-Lab windows; historical sessions without window evidence have no rows."
+    },
+    "profile": {
+      "datatype": "string",
+      "units": "none",
+      "meaning": "Named M-Lab frequency and byte policy used for this planned window.",
+      "source": "round/window lifecycle event details",
+      "example": "spread4",
+      "calculation": "Copied from the frozen round plan; do not infer from observed timing.",
+      "blank": "Not recorded or not yet observed; never replace with zero.",
+      "applicableFiles": ["schedule-windows.csv"],
+      "applicableRows": "Conditional M-Lab windows; historical sessions without window evidence have no rows."
+    },
+    "plannedStartAt": {
+      "datatype": "string",
+      "units": "UTC ISO 8601",
+      "meaning": "Beginning of the configured exclusive M-Lab window, whether or not admitted.",
+      "source": "round/window lifecycle event details",
+      "example": "2026-11-29T00:12:30.000Z",
+      "calculation": "Round anchor + round index × interval + startOffsetMs, converted to UTC.",
+      "blank": "Not recorded or not yet observed; never replace with zero.",
+      "applicableFiles": ["schedule-windows.csv"],
+      "applicableRows": "Conditional M-Lab windows; historical sessions without window evidence have no rows."
+    },
+    "plannedEndAt": {
+      "datatype": "string",
+      "units": "UTC ISO 8601",
+      "meaning": "End of the configured exclusive window; early test completion does not shorten it.",
+      "source": "round/window lifecycle event details",
+      "example": "2026-11-29T00:14:00.000Z",
+      "calculation": "Round anchor + round index × interval + endOffsetMs, converted to UTC.",
+      "blank": "Not recorded or not yet observed; never replace with zero.",
+      "applicableFiles": ["schedule-windows.csv"],
+      "applicableRows": "Conditional M-Lab windows; historical sessions without window evidence have no rows."
+    },
+    "actualStartAt": {
+      "datatype": "string",
+      "units": "UTC ISO 8601",
+      "meaning": "When the collector first handled an admitted window; distinct from the direction socket opening.",
+      "source": "round/window lifecycle event details",
+      "example": "2026-11-29T00:12:30.100Z",
+      "calculation": "Window lifecycle wall-clock observation, converted to UTC.",
+      "blank": "Not recorded or not yet observed; never replace with zero.",
+      "applicableFiles": ["schedule-windows.csv"],
+      "applicableRows": "Conditional M-Lab windows; historical sessions without window evidence have no rows."
+    },
+    "actualReleaseAt": {
+      "datatype": "string",
+      "units": "UTC ISO 8601",
+      "meaning": "When the collector released the reservation, including early Stop or late cleanup.",
+      "source": "round/window lifecycle event details",
+      "example": "2026-11-29T00:14:00.100Z",
+      "calculation": "Recorded releasedAt wall time, not inferred from the nominal end.",
+      "blank": "Not recorded or not yet observed; never replace with zero.",
+      "applicableFiles": ["schedule-windows.csv"],
+      "applicableRows": "Conditional M-Lab windows; historical sessions without window evidence have no rows."
+    },
+    "mlabFinishedAt": {
+      "datatype": "string",
+      "units": "UTC ISO 8601",
+      "meaning": "When the pair runner returned after cleanup. The exclusive window can remain active afterward.",
+      "source": "round/window lifecycle event details",
+      "example": "2026-11-29T00:13:07.000Z",
+      "calculation": "Recorded runner-return wall time, converted to UTC.",
+      "blank": "Not recorded or not yet observed; never replace with zero.",
+      "applicableFiles": ["schedule-windows.csv"],
+      "applicableRows": "Conditional M-Lab windows; historical sessions without window evidence have no rows."
+    },
+    "admitted": {
+      "datatype": "boolean",
+      "units": "none",
+      "meaning": "Whether eligibility checks activated this reservation; null is undecided.",
+      "source": "round/window lifecycle event details",
+      "example": true,
+      "calculation": "Frozen eligibility decision from quota, route and remaining-time checks; false leaves ordinary minute opportunities enabled.",
+      "blank": "Not recorded or not yet observed; never replace with zero.",
+      "applicableFiles": ["schedule-windows.csv"],
+      "applicableRows": "Conditional M-Lab windows; historical sessions without window evidence have no rows."
+    },
+    "status": {
+      "datatype": "string",
+      "units": "none",
+      "meaning": "Planned, not_admitted, admitted, started, released or interrupted.",
+      "source": "round/window lifecycle event details",
+      "example": "released",
+      "calculation": "Join lifecycle stages independent of export row order; interrupted is distinct from a normal release.",
+      "blank": "Not recorded or not yet observed; never replace with zero.",
+      "applicableFiles": ["schedule-windows.csv"],
+      "applicableRows": "Conditional M-Lab windows; historical sessions without window evidence have no rows."
+    },
+    "reason": {
+      "datatype": "string",
+      "units": "none",
+      "meaning": "Recorded eligibility, refusal or interruption reason for this window.",
+      "source": "round/window lifecycle event details",
+      "example": "QUOTA_BYTES",
+      "calculation": "Copied stable reason code; no successful test is inferred from eligible.",
+      "blank": "Not recorded or not yet observed; never replace with zero.",
+      "applicableFiles": ["schedule-windows.csv"],
+      "applicableRows": "Conditional M-Lab windows; historical sessions without window evidence have no rows."
+    },
+    "excludedIcmpBursts": {
+      "datatype": "integer",
+      "units": "count",
+      "meaning": "Number of whole scheduled ICMP bursts omitted by this admitted window and its pre-window guard.",
+      "source": "round/window lifecycle event details",
+      "example": 2,
+      "calculation": "Count eligible grid opportunities whose full ordinary deadline plus guard intersects the admitted window. Zero for a refused window; null before admission. Not a packet count or loss denominator.",
+      "blank": "Not recorded or not yet observed; never replace with zero.",
+      "applicableFiles": ["schedule-windows.csv"],
+      "applicableRows": "Conditional M-Lab windows; historical sessions without window evidence have no rows."
+    },
+    "excludedUdpBursts": {
+      "datatype": "integer",
+      "units": "count",
+      "meaning": "Number of whole scheduled UDP bursts omitted by this admitted window and its pre-window guard.",
+      "source": "round/window lifecycle event details",
+      "example": 1,
+      "calculation": "Count eligible grid opportunities whose full ordinary deadline plus guard intersects the admitted window. Zero for a refused window; null before admission. Not a packet count or loss denominator.",
+      "blank": "Not recorded or not yet observed; never replace with zero.",
+      "applicableFiles": ["schedule-windows.csv"],
+      "applicableRows": "Conditional M-Lab windows; historical sessions without window evidence have no rows."
+    },
+    "excludedTcpAttempts": {
+      "datatype": "integer",
+      "units": "count",
+      "meaning": "Number of scheduled TCP connection opportunities omitted by this admitted window and its guard.",
+      "source": "round/window lifecycle event details",
+      "example": 2,
+      "calculation": "Count eligible grid opportunities whose full ordinary deadline plus guard intersects the admitted window. Zero for a refused window; null before admission. Not a packet count or loss denominator.",
+      "blank": "Not recorded or not yet observed; never replace with zero.",
+      "applicableFiles": ["schedule-windows.csv"],
+      "applicableRows": "Conditional M-Lab windows; historical sessions without window evidence have no rows."
+    },
+    "countsScope": {
+      "datatype": "string",
+      "units": "none",
+      "meaning": "Counts refer to planned opportunities, never ICMP/UDP packets.",
+      "source": "round/window lifecycle event details",
+      "example": "planned_opportunities_not_packets",
+      "calculation": "Fixed scope label; multiply neither by observed replies nor by repeated sample rows.",
+      "blank": "Not recorded or not yet observed; never replace with zero.",
+      "applicableFiles": ["schedule-windows.csv"],
+      "applicableRows": "Conditional M-Lab windows; historical sessions without window evidence have no rows."
+    },
+    "targetRole": {
+      "datatype": "string",
+      "units": "none",
+      "meaning": "Primary hostname series or separately named fixed-IP control.",
+      "source": "m.targetRole",
+      "example": "fixed_control",
+      "calculation": "Recorded classification: primary or fixed_control. Summarize each series separately.",
+      "blank": "Unavailable or historical; zero remains distinct.",
+      "applicableFiles": ["measurements.csv"],
+      "applicableRows": "New versioned collector records, when applicable."
+    },
+    "configHash": {
+      "datatype": "string",
+      "units": "none",
+      "meaning": "SHA-256 of canonical resolved suite snapshot.",
+      "source": "trip.configHash or session.config.configHash",
+      "example": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "calculation": "SHA-256 of canonical resolved suite JSON: sort object keys and preserve array order.",
+      "blank": "Unavailable or historical; zero remains distinct.",
+      "applicableFiles": ["measurements.csv"],
+      "applicableRows": "New versioned collector records, when applicable."
+    },
+    "configVersion": {
+      "datatype": "integer",
+      "units": "none",
+      "meaning": "Recorded suite configuration version.",
+      "source": "trip.configVersion or session.config.configVersion",
+      "example": 2,
+      "calculation": "Copied integer schema/config revision; historical absence is not version zero.",
+      "blank": "Unavailable or historical; zero remains distinct.",
+      "applicableFiles": ["measurements.csv"],
+      "applicableRows": "New versioned collector records, when applicable."
+    },
+    "measurementUuid": {
+      "datatype": "string",
+      "units": "none",
+      "meaning": "M-Lab server ConnectionInfo.UUID for this direction; distinct from local IDs.",
+      "source": "m.reference.measurementUuid",
+      "example": "00000000-0000-4000-8000-000000000001",
+      "calculation": "Copied from server ConnectionInfo.UUID for that direction; not synthesized from local runId.",
+      "blank": "Unavailable or historical; zero remains distinct.",
+      "applicableFiles": ["measurements.csv"],
+      "applicableRows": "New versioned collector records, when applicable."
+    },
+    "observedPartialMbps": {
+      "datatype": "number",
+      "units": "Mbps",
+      "meaning": "Client-counter rate retained for an incomplete direction; not a completed NDT7 result.",
+      "source": "m.reference.observedPartialMbps",
+      "example": 8,
+      "calculation": "observedPartialBytes × 8 / observedPartialElapsedSeconds / 1,000,000; client-side partial rate only, never completed capacity.",
+      "blank": "Unavailable or historical; zero remains distinct.",
+      "applicableFiles": ["measurements.csv"],
+      "applicableRows": "New versioned collector records, when applicable."
+    },
+    "cacheStatus": {
+      "datatype": "string",
+      "units": "none",
+      "meaning": "Conservative normalized HIT/MISS/UNKNOWN; mixed or unsupported raw statuses remain UNKNOWN.",
+      "source": "m.paper.cache",
+      "example": "HIT",
+      "calculation": "Shared header parser preserves raw header evidence.",
+      "blank": "Header absent, invalid, historical or not applicable.",
+      "applicableFiles": ["measurements.csv", "cdn.csv"],
+      "applicableRows": "CDN fetch attempts with recorded response headers."
+    },
+    "cacheLayers": {
+      "datatype": "JSON array",
+      "units": "none",
+      "meaning": "Ordered X-Cache tokens, with no generic shield/edge role assignment.",
+      "source": "m.paper.cache",
+      "example": ["HIT"],
+      "calculation": "Shared header parser preserves raw header evidence.",
+      "blank": "Header absent, invalid, historical or not applicable.",
+      "applicableFiles": ["measurements.csv", "cdn.csv"],
+      "applicableRows": "CDN fetch attempts with recorded response headers."
+    },
+    "cacheServedBy": {
+      "datatype": "JSON array",
+      "units": "none",
+      "meaning": "Ordered server identifiers from X-Served-By; not verified geography.",
+      "source": "m.paper.cache",
+      "example": ["cache-example-IAD"],
+      "calculation": "Shared header parser preserves raw header evidence.",
+      "blank": "Header absent, invalid, historical or not applicable.",
+      "applicableFiles": ["measurements.csv", "cdn.csv"],
+      "applicableRows": "CDN fetch attempts with recorded response headers."
+    },
+    "cacheAgeSeconds": {
+      "datatype": "integer",
+      "units": "seconds",
+      "meaning": "Nonnegative Age response header in seconds; zero is valid.",
+      "source": "m.paper.cache",
+      "example": 0,
+      "calculation": "Shared header parser preserves raw header evidence.",
+      "blank": "Header absent, invalid, historical or not applicable.",
+      "applicableFiles": ["measurements.csv", "cdn.csv"],
+      "applicableRows": "CDN fetch attempts with recorded response headers."
+    },
+    "observedPartialSource": {
+      "meaning": "Counter source for the separate incomplete-direction observed rate.",
+      "datatype": "string",
+      "units": "none",
+      "example": "client",
+      "source": "m.reference.observedPartialSource",
+      "calculation": "Copied from the incomplete direction client observation.",
+      "blank": "Complete run, missing client telemetry, historical record or inapplicable. Zero bytes remains zero.",
+      "applicableFiles": ["measurements.csv"],
+      "applicableRows": "Incomplete NDT7 download or upload direction."
+    },
+    "observedPartialBytes": {
+      "meaning": "Client byte counter used to calculate the incomplete-direction observed rate.",
+      "datatype": "number",
+      "units": "bytes",
+      "example": 2000000,
+      "source": "m.reference.observedPartialBytes",
+      "calculation": "Copied from the incomplete direction client observation.",
+      "blank": "Complete run, missing client telemetry, historical record or inapplicable. Zero bytes remains zero.",
+      "applicableFiles": ["measurements.csv"],
+      "applicableRows": "Incomplete NDT7 download or upload direction."
+    },
+    "observedPartialElapsedSeconds": {
+      "meaning": "Client elapsed time used for the incomplete-direction observed rate; can differ from the successful-upload server denominator.",
+      "datatype": "number",
+      "units": "seconds",
+      "example": 2,
+      "source": "m.reference.observedPartialElapsedSeconds",
+      "calculation": "Copied from the incomplete direction client observation.",
+      "blank": "Complete run, missing client telemetry, historical record or inapplicable. Zero bytes remains zero.",
+      "applicableFiles": ["measurements.csv"],
+      "applicableRows": "Incomplete NDT7 download or upload direction."
     }
   },
   "files": {
@@ -2181,7 +2468,17 @@
         "icmpSequence",
         "icmpChecksum",
         "packetRawJson",
-        "rawRecordJson"
+        "rawRecordJson",
+        "targetRole",
+        "measurementUuid",
+        "observedPartialMbps",
+        "observedPartialSource",
+        "observedPartialBytes",
+        "observedPartialElapsedSeconds",
+        "cacheStatus",
+        "cacheLayers",
+        "cacheServedBy",
+        "cacheAgeSeconds"
       ]
     },
     "samples.csv": {
@@ -2608,7 +2905,11 @@
         "remoteAddress",
         "httpVersion",
         "headers",
-        "edgeCodes"
+        "edgeCodes",
+        "cacheStatus",
+        "cacheLayers",
+        "cacheServedBy",
+        "cacheAgeSeconds"
       ]
     },
     "dns.csv": {
@@ -2642,6 +2943,27 @@
         "resolverStatus",
         "resolverUnavailableReason",
         "privateDnsActive"
+      ]
+    },
+    "schedule-windows.csv": {
+      "kind": "window",
+      "row": "One logical conditional M-Lab reservation joined from round-plan and lifecycle events. Exclusion counts are planned burst/attempt opportunities, not packets or observed failures.",
+      "columns": [
+        "windowId",
+        "roundId",
+        "profile",
+        "plannedStartAt",
+        "plannedEndAt",
+        "actualStartAt",
+        "actualReleaseAt",
+        "mlabFinishedAt",
+        "admitted",
+        "status",
+        "reason",
+        "excludedIcmpBursts",
+        "excludedUdpBursts",
+        "excludedTcpAttempts",
+        "countsScope"
       ]
     }
   },
@@ -3022,9 +3344,9 @@
     "session.measurementSuiteVersion": {
       "datatype": "string",
       "units": "none",
-      "meaning": "Recorded measurement suite; absent on historical trips.",
+      "meaning": "Frozen effective suite measurementSuiteVersion",
       "source": "session.config.measurementSuiteVersion",
-      "blank": "Historical collector without suite metadata."
+      "blank": "Historical session without configuration snapshot."
     },
     "measurement.paper.suiteVersion": {
       "datatype": "string",
@@ -3193,6 +3515,20 @@
       "meaning": "Selected Wi-Fi LinkProperties private DNS state on supported Android versions; no private DNS hostname stored.",
       "source": "m.paper.privateDnsActive",
       "blank": "Not observed, not applicable or not completed; never substitute zero."
+    },
+    "session.configHash": {
+      "datatype": "string",
+      "units": "none",
+      "meaning": "Frozen effective suite configHash",
+      "source": "session.config.configHash",
+      "blank": "Historical session without configuration snapshot."
+    },
+    "session.configVersion": {
+      "datatype": "integer",
+      "units": "none",
+      "meaning": "Frozen effective suite configVersion",
+      "source": "session.config.configVersion",
+      "blank": "Historical session without configuration snapshot."
     }
   }
 }

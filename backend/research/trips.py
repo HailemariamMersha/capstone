@@ -8,7 +8,7 @@ from .database import ResearchTrip, TripSegment, ResearchSession, TripPayment, d
 from .auth import account, researcher, administrator
 from .read_cache import invalidate
 from .history_reset import guard
-from .policies import PILOT_POLICY, HISTORICAL_PILOT_POLICY, HOURLY_PILOT_POLICIES, PAPER_POLICY, PAPER_SUITE, require_consent
+from .policies import PILOT_POLICY, HISTORICAL_PILOT_POLICY, HOURLY_PILOT_POLICIES, PAPER_POLICY, PAPER_SUITE, PAPER_POLICIES, PAPER_SUITES, require_consent
 
 router = APIRouter()
 
@@ -50,22 +50,25 @@ class TripUpdate(BaseModel):
     groundTest: bool | None = None
     mlabUsage: MlabUsage | None = None
     transferSchedule: Literal['hourly-v1'] | None = None
-    measurementSuiteVersion: Literal['paper-core-v1'] | None = None
+    measurementSuiteVersion: Literal['paper-core-v1', 'paper-core-v2'] | None = None
+    suiteConfig: dict | None = None
+    configVersion: int | None = Field(None, ge=1)
+    configHash: str | None = Field(None, pattern=r'^[a-f0-9]{64}$')
 
 @router.put('/trips/{trip_id}')
 def update_trip(trip_id: str, body: TripUpdate, a=Depends(account), db: Session=Depends(database), view: str=Query('full', pattern='^(full|receipt)$')):
     guard(db, 'trip', trip_id, a.user_id, body.startedAt)
     require_consent(a, body.policyVersion)
-    if body.policyVersion in HOURLY_PILOT_POLICIES | {HISTORICAL_PILOT_POLICY, PAPER_POLICY}:
+    if body.policyVersion in HOURLY_PILOT_POLICIES | {HISTORICAL_PILOT_POLICY} | PAPER_POLICIES:
         if any(not getattr(body.flight, k) or not getattr(body.flight, k).strip() for k in ('flightNumber', 'departure', 'arrival')):
             raise HTTPException(422, 'Flight number, departure and arrival are required')
         if body.groundTest is None:
             raise HTTPException(422, 'Pilot requires explicit test provenance')
     if body.policyVersion in HOURLY_PILOT_POLICIES and (body.transferSchedule != 'hourly-v1' or body.flight.expectedMinutes is not None):
         raise HTTPException(422, 'New pilot trips require hourly scheduling without expected duration')
-    if body.policyVersion == PAPER_POLICY and (body.measurementSuiteVersion != PAPER_SUITE or body.transferSchedule is not None or body.flight.expectedMinutes is not None):
-        raise HTTPException(422, 'Paper trips require paper-core-v1 without controlled transfers or expected duration')
-    if body.policyVersion != PAPER_POLICY and body.measurementSuiteVersion is not None:
+    if body.policyVersion in PAPER_POLICIES and (body.measurementSuiteVersion != PAPER_SUITES[body.policyVersion] or body.transferSchedule is not None or body.flight.expectedMinutes is not None):
+        raise HTTPException(422, 'Paper trips require their recorded suite without controlled transfers or expected duration')
+    if body.policyVersion not in PAPER_POLICIES and body.measurementSuiteVersion is not None:
         raise HTTPException(422, 'Measurement suite does not match the trip policy')
     if len(trip_id) != 32 or any(c not in '0123456789abcdef' for c in trip_id):
         raise HTTPException(422, 'Invalid trip identifier')
@@ -78,12 +81,23 @@ def update_trip(trip_id: str, body: TripUpdate, a=Depends(account), db: Session=
     transfer_cap = (260 if body.policyVersion == 'flight-mlab-2026-11-02' else 60) * 1048576
     if body.used.transfers > transfer_cap:
         raise HTTPException(422, 'Transfer reservation exceeds versioned policy')
+    if body.policyVersion == PAPER_POLICY:
+        import hashlib, json
+        if not body.suiteConfig or body.configVersion != body.suiteConfig.get('configVersion'):
+            raise HTTPException(422, 'Versioned suite snapshot required')
+        if body.suiteConfig.get('policyVersion') != body.policyVersion or body.suiteConfig.get('suiteVersion') != body.measurementSuiteVersion:
+            raise HTTPException(422, 'Suite and policy provenance disagree')
+        canonical = json.dumps(body.suiteConfig, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+        try: digest=hashlib.sha256(canonical.encode()).hexdigest()
+        except UnicodeError: raise HTTPException(422, 'Invalid suite text encoding')
+        if digest != body.configHash:
+            raise HTTPException(422, 'Suite configuration hash mismatch')
     raw = body.model_dump()
     # Preserve the exact legacy manifest shape for unchanged revision retries.
-    for field in ('detectorPolicyVersion', 'groundTest', 'mlabUsage', 'transferSchedule', 'measurementSuiteVersion'):
+    for field in ('detectorPolicyVersion', 'groundTest', 'mlabUsage', 'transferSchedule', 'measurementSuiteVersion', 'suiteConfig', 'configVersion', 'configHash'):
         if getattr(body, field) is None:
             raw.pop(field, None)
-    if body.policyVersion in HOURLY_PILOT_POLICIES | {PAPER_POLICY}:
+    if body.policyVersion in HOURLY_PILOT_POLICIES | PAPER_POLICIES:
         raw['flight'].pop('expectedMinutes', None)
     t = db.scalar(select(ResearchTrip).where(ResearchTrip.id == trip_id).with_for_update())
     changed = t is None or t.raw != raw
@@ -96,6 +110,8 @@ def update_trip(trip_id: str, body: TripUpdate, a=Depends(account), db: Session=
             for k, value in body.mlabUsage.model_dump().items():
                 if previous.get(k) is not None and (value is None or value < previous[k]):
                     raise HTTPException(409, 'M-Lab usage cannot move backwards')
+        if t.raw.get('configHash') and t.raw['configHash'] != body.configHash:
+            raise HTTPException(409, 'Trip configuration is immutable')
         if t.raw.get('groundTest') and not body.groundTest:
             raise HTTPException(409, 'Ground-test provenance cannot be cleared')
         if body.policyVersion != t.raw['policyVersion']:

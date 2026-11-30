@@ -1,3 +1,4 @@
+import { scheduleWindows } from './windows.ts';
 import columnDictionary from './columnDictionary.cjs';
 import { measurementOutcome } from '../measurements/outcome.ts';
 type Row = Record<string, unknown>;
@@ -135,6 +136,16 @@ export function measurementCsv(records: Row[]): string {
         ...context(m.networkSnapshot),
         ...m,
         ...object(m.paper),
+        measurementUuid: object(m.reference).measurementUuid,
+        observedPartialMbps: object(m.reference).observedPartialMbps,
+        observedPartialSource: object(m.reference).observedPartialSource,
+        observedPartialBytes: object(m.reference).observedPartialBytes,
+        observedPartialElapsedSeconds: object(m.reference)
+          .observedPartialElapsedSeconds,
+        cacheStatus: object(object(m.paper).cache).status,
+        cacheLayers: object(object(m.paper).cache).layers,
+        cacheServedBy: object(object(m.paper).cache).servedBy,
+        cacheAgeSeconds: object(object(m.paper).cache).ageSeconds,
         outcome: measurementOutcome(m),
         library: raw.library ?? route.library,
         libraryVersion: raw.version ?? route.version,
@@ -340,6 +351,10 @@ export function paperCsv(
         sessionId: m.sessionId,
         measurementId: m.id,
         measurementType: m.type,
+        cacheStatus: object(object(m.paper).cache).status,
+        cacheLayers: object(object(m.paper).cache).layers,
+        cacheServedBy: object(object(m.paper).cache).servedBy,
+        cacheAgeSeconds: object(object(m.paper).cache).ageSeconds,
         sampleTimestamp: m.timestamp,
         library: object(m.raw).library,
         libraryVersion: object(m.raw).version,
@@ -408,6 +423,13 @@ export function sessionExportFiles(data: Row): ExportFile[] {
     {
       name: 'session.json',
       content: sessionJson(data),
+    },
+    {
+      name: 'schedule-windows.csv',
+      content: csv(
+        columnDictionary.files['schedule-windows.csv'].columns,
+        scheduleWindows(rows(data.events)),
+      ),
     },
     { name: 'measurements.csv', content: measurementCsv(measurements) },
     { name: 'samples.csv', content: sampleCsv(measurements) },

@@ -1,5 +1,8 @@
 """Sanitized paper-suite payloads exercise real ingestion, grouping and authorization."""
 import csv
+import json
+import hashlib
+from pathlib import Path
 import io
 from sqlalchemy.orm import Session
 from backend.tests.test_research import client, auth, trip_body, experiment
@@ -9,7 +12,10 @@ from backend.research.policies import PAPER_POLICY, PAPER_SUITE, CONSENT_VERSION
 TRIP='e'*32
 
 def paper_trip():
+    suite=json.loads((Path(__file__).resolve().parents[2]/'src/config/suite.json').read_text())
+    digest=hashlib.sha256(json.dumps(suite,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     return {**trip_body(),'policyVersion':PAPER_POLICY,'measurementSuiteVersion':PAPER_SUITE,
+            'suiteConfig':suite,'configHash':digest,'configVersion':suite['configVersion'],
             'flight':{'flightNumber':'TEST001','departure':'Test origin','arrival':'Test destination'},'groundTest':True}
 
 

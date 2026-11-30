@@ -415,7 +415,7 @@ test('incomplete bursts cannot produce validated loss, while zero-reply UDP is a
 
 test('all outputs are present for empty sessions and JSON shape errors fail clearly', () => {
   const result = analyze(session());
-  expect(Object.keys(outputFiles(result))).toHaveLength(11);
+  expect(Object.keys(outputFiles(result))).toHaveLength(12);
   expect(errors(result)).toEqual([]);
   expect(parseCsv(outputFiles(result)['icmp.csv']).rows).toEqual([]);
   expect(() => analyze({ session: { id: 's' }, measurements: [] })).toThrow(

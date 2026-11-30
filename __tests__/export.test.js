@@ -1,4 +1,5 @@
 import { csvCell, measurementCsv } from '../src/export/serialize';
+import { scheduleWindows } from '../src/export/windows';
 test('CSV escapes multiline text, quotes and spreadsheet formulas', () => {
   expect(csvCell('a,"b"\nc')).toBe('"a,""b""\nc"');
   expect(csvCell('=1+1')).toBe('"\'=1+1"');
@@ -11,6 +12,60 @@ test('CSV escapes multiline text, quotes and spreadsheet formulas', () => {
   expect(csv).toContain('"false"');
   expect(csv).toContain('"offline"');
   expect(csv.endsWith('\r\n')).toBe(true);
+});
+
+test('window lifecycle joins survive unordered exports, preserve undecided/null and never fabricate packet rows', () => {
+  const w = {
+    id: 'r:0:mlab',
+    startAt: 750000,
+    endAt: 840000,
+    admitted: true,
+    excluded: { icmp_burst: 2, udp_echo: 1, tcp_connect: 2 },
+  };
+  const events = [
+    {
+      kind: 'round_window_released',
+      details: {
+        ...w,
+        roundId: 'r:0',
+        startedAt: 750050,
+        releasedAt: 840100,
+        finished: true,
+      },
+    },
+    {
+      kind: 'round_window_admission',
+      details: { roundId: 'r:0', profile: 'spread4', window: w },
+    },
+    {
+      kind: 'round_plan',
+      details: {
+        roundId: 'r:0',
+        profile: 'spread4',
+        window: { ...w, admitted: null, excluded: {} },
+      },
+    },
+  ];
+  expect(scheduleWindows(events)).toMatchObject([
+    {
+      windowId: w.id,
+      status: 'released',
+      actualReleaseAt: '1970-01-01T00:14:00.100Z',
+      excludedIcmpBursts: 2,
+      excludedUdpBursts: 1,
+      profile: 'spread4',
+    },
+  ]);
+  expect(scheduleWindows(events.slice(-1))[0].excludedIcmpBursts).toBeNull();
+  const output = sessionExportFiles({
+    session: { id: 's' },
+    measurements: [],
+    snapshots: [],
+    events,
+  });
+  expect(output.find(f => f.name === 'schedule-windows.csv').content).toContain(
+    'planned_opportunities_not_packets',
+  );
 });
 
 // Parse RFC 4180 independently of the exporter, including quoted multiline cells.
@@ -162,7 +217,7 @@ test('empty sessions export headers and legacy results remain unchanged in JSON'
   expect(parseCsv(files.find(f => f.name === 'samples.csv').content)).toEqual(
     [],
   );
-  expect(files).toHaveLength(10);
+  expect(files).toHaveLength(11);
 });
 
 test('library CSVs omit custom-only fields while JSON retains historical native evidence', () => {

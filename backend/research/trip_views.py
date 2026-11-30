@@ -13,7 +13,7 @@ from sqlalchemy import select, func, case, and_, or_, BigInteger, cast, text
 from sqlalchemy.orm import Session
 from .auth import researcher
 from .database import ResearchTrip, ResearchSession, TripSegment, Record, Sample, HistoryReset, database, now
-from .exports import combined_rows, csv_text
+from .exports import combined_rows, csv_text, schedule_window_rows, DICTIONARY
 from .presentation import readable, evidence_response
 from .read_cache import cached
 from .history_reset import epoch_ms
@@ -123,15 +123,18 @@ def control_view(db, trip):
     rows = db.execute(select(Record.id, Record.timestamp, Record.event_kind, Record.raw['details'])
         .where(Record.session_id.in_(ids), Record.kind == 'event', Record.event_kind.in_([
             'flight_detection', 'collector_gap', 'upload_pause', 'collector_upload_request',
-            'collector_heartbeat', 'probe_skipped', 'segment_health', 'collector_segment_health', 'transfer_disabled']))
+            'collector_heartbeat', 'probe_skipped', 'segment_health', 'collector_segment_health', 'transfer_disabled',
+            'round_plan','round_window_admission','round_window_started','round_window_released']))
         .order_by(Record.timestamp, Record.id))
-    detections = []
+    detections, window_events = [], []
     for rid, timestamp, kind, detail in rows:
         d = detail if isinstance(detail, dict) else {}
         at = epoch_ms(d.get('at') if kind == 'flight_detection' else d.get('observedAt'))
         if at is None: at = epoch_ms(timestamp)
         if at is None: continue
         latest = max(latest, at)
+        if kind.startswith('round_'):
+            window_events.append({'kind':kind,'details':d})
         if kind == 'flight_detection':
             detections.append((at, d, rid))
         elif kind in ('collector_gap', 'upload_pause'):
@@ -140,11 +143,16 @@ def control_view(db, trip):
                 blockers.append((start, end))
                 events.append({'id': rid, 'at': start, 'end': end, 'kind': kind, 'reason': d.get('reason') or d.get('outcome'), 'durationMs': d.get('durationMs', end-start)})
         elif kind == 'collector_upload_request':
+            begin, stop = epoch_ms(d.get('startedAt')), epoch_ms(d.get('endedAt'))
+            if begin is not None and stop is not None and stop >= begin:
+                blockers.append((begin,stop))
+                events.append({'id':rid+':step','at':begin,'end':stop,'kind':'upload_step','reason':d.get('outcome'),'stage':d.get('stage')})
             if d.get('outcome') == 'pending_retry':
                 retries += 1
                 events.append({'id': rid, 'at': at, 'kind': 'upload_retry', 'reason': d.get('reason'), 'stage': d.get('stage')})
         elif kind == 'probe_skipped':
-            skipped += 1
+            count = d.get('count', 1)
+            skipped += count if isinstance(count,int) and not isinstance(count,bool) and 0 < count <= 100000 else 1
             events.append({'id': rid, 'at': at, 'kind': kind, 'reason': d.get('reason'), 'protocol': d.get('type')})
         elif kind == 'collector_heartbeat':
             power = d.get('power') or {}
@@ -177,13 +185,22 @@ def control_view(db, trip):
     end = trip.raw.get('endedAt') if trip.raw.get('endedAt') is not None else latest
     for start, stop in subtract([(trip.raw['startedAt'], end)], received):
         events.append({'id': f'missing:{start}', 'at': start, 'end': stop, 'kind': 'unreceived', 'reason': 'No received segment evidence for this interval'})
+    windows = schedule_window_rows(window_events)
+    planned_exclusions = {'icmp_burst':0,'udp_echo':0,'tcp_connect':0}
+    for w in windows:
+        if w.get('admitted'):
+            begin, stop = epoch_ms(w.get('plannedStartAt')), epoch_ms(w.get('plannedEndAt'))
+            if begin is not None and stop is not None:
+                events.append({'id':w['windowId'],'at':begin,'end':stop,'kind':'mlab_window','reason':w.get('status'),'roundId':w.get('roundId')})
+            for key,column in [('icmp_burst','excludedIcmpBursts'),('udp_echo','excludedUdpBursts'),('tcp_connect','excludedTcpAttempts')]:
+                planned_exclusions[key] += w.get(column) or 0
     covered = subtract(collection, blockers)
     return {'events': sorted(events, key=lambda e: (e['at'], e['id'])), 'segments': segments,
         'health': {'observedCollectionMs': sum(b-a for a, b in covered), 'coverageIsEstimate': True,
             'reportedDurationMs': max(0, end-trip.raw['startedAt']),
             'lastObservedAt': latest, 'gapCount': sum(e['kind']=='collector_gap' for e in events),
             'gapMs': sum(e.get('durationMs', 0) for e in events if e['kind']=='collector_gap'),
-            'uploadRetries': retries, 'skippedProbes': skipped, 'powerObservations': battery[::max(1, len(battery)//1000)]}}
+            'uploadRetries': retries, 'skippedProbes': skipped, 'plannedExclusions':planned_exclusions,'windows':windows, 'powerObservations': battery[::max(1, len(battery)//1000)]}}
 
 
 def detail_model(db, trip):
@@ -198,8 +215,9 @@ def detail_model(db, trip):
         for protocol in summary['protocols']:protocol['medianMbps']=statistics.median(values[protocol['type']]) if protocol['type'] in values else None
         controls['health']['timingExcluded'] = sum(p.get('timingExcluded', 0) for p in summary['protocols'])
         return {'summary': summary, **controls}
-    statistics_view = cached(db, f'trip:{trip.id}:detail:paper-v1', f'trip:{trip.id}', compute, lifetime=3600)
-    return {**compact_items(db, [trip])[0], **statistics_view}
+    statistics_view = cached(db, f'trip:{trip.id}:detail:round-v2', f'trip:{trip.id}', compute, lifetime=3600)
+    return {**compact_items(db, [trip])[0], **statistics_view,
+            'configuration': {k:trip.raw.get(k) for k in ('configVersion','configHash','policyVersion','measurementSuiteVersion','suiteConfig')}}
 
 
 @router.get('/research/trips/{trip_id}/detail')
@@ -246,7 +264,7 @@ def timeline(trip_id: str, request: Request, maxPoints: int=Query(2000, ge=100, 
 
 @router.get('/research/trips/{trip_id}/evidence')
 def evidence(trip_id: str, request: Request, layer: str=Query('measurements', pattern='^(measurements|samples|events)$'),
-             protocol: str='', targetId: str=Query('', max_length=100), cdnProvider: str=Query('', max_length=100), outcome: str=Query('', pattern='^(|success|failure|timeout|interrupted)$'),
+             protocol: str='', targetId: str=Query('', max_length=100), cdnProvider: str=Query('', max_length=100), outcome: str=Query('', pattern='^(|success|failure|timeout|interrupted|skipped)$'),
              offset: int=Query(0, ge=0), limit: int=Query(50, ge=1, le=200),
              a=Depends(researcher), db: Session=Depends(database)):
     get_trip(db, trip_id)
@@ -276,6 +294,7 @@ def evidence(trip_id: str, request: Request, layer: str=Query('measurements', pa
         if outcome=='failure': query=query.where(failed())
         if outcome=='interrupted': query=query.where(interrupted())
         if outcome=='timeout': query=query.where(Record.raw['errorType'].as_string()=='timeout')
+        if outcome=='skipped': query=query.where(Record.raw['errorType'].as_string()=='skipped')
         total=db.scalar(select(func.count()).select_from(query.subquery()))
         items=[{**dashboard_record(r.raw), 'sessionId': r.session_id} for r in db.scalars(query.order_by(Record.timestamp, Record.id).offset(offset).limit(limit))]
     return evidence_response({'total': total, 'items': items}, request.headers.get('accept-encoding', ''))
@@ -431,3 +450,18 @@ def contributors(a=Depends(researcher), db: Session=Depends(database)):
 @router.get('/research/history-generation')
 def history_generation(a=Depends(researcher), db: Session=Depends(database)):
     return {'resetAt':db.scalar(select(func.max(HistoryReset.cutoff_ms)).where(HistoryReset.applied.is_(True))) or 0}
+
+
+@router.get('/research/trips/{trip_id}/schedule-windows')
+def export_windows(trip_id: str, a=Depends(researcher), db: Session=Depends(database)):
+    get_trip(db, trip_id)
+    ids = select(TripSegment.session_id).where(TripSegment.trip_id == trip_id)
+    events = [{'kind':kind,'details':detail} for kind,detail in db.execute(select(Record.event_kind,Record.raw['details']).where(
+        Record.session_id.in_(ids),Record.kind=='event',Record.event_kind.in_(['round_plan','round_window_admission','round_window_started','round_window_released'])
+    ).order_by(Record.timestamp,Record.id))]
+    output=io.StringIO(newline='')
+    writer=csv.DictWriter(output,fieldnames=DICTIONARY['files']['schedule-windows.csv']['columns'])
+    writer.writeheader()
+    for row in schedule_window_rows(events):
+        writer.writerow({k:"'"+v if isinstance(v,str) and v.startswith(('=','+','-','@','\t','\r','\n')) else v for k,v in row.items()})
+    return Response(output.getvalue(),media_type='text/csv',headers={'Content-Disposition':f'attachment; filename="trip-{trip_id}-schedule-windows.csv"','Cache-Control':'private, no-store'})

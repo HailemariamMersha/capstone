@@ -773,6 +773,7 @@ function analyze(data) {
       .filter(([, f]) => f.kind === 'focused')
       .map(([name]) => [name, []]),
   );
+  views['schedule-windows.csv'] = tables['schedule-windows.csv'] ?? [];
   const counters = new Map();
   for (const row of tables['samples.csv']) {
     const parent = byId.get(row.measurementId);

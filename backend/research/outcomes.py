@@ -4,6 +4,8 @@ from .database import Record
 
 
 def outcome(value):
+    if value.get('errorType') == 'skipped':
+        return 'skipped'
     if value.get('success') is True:
         return 'success'
     if value.get('success') is not False:
@@ -16,4 +18,4 @@ def interrupted():
 
 
 def failed():
-    return and_(Record.success.is_(False), func.coalesce(Record.raw['errorType'].as_string(), '').not_in(['cancelled', 'interrupted']))
+    return and_(Record.success.is_(False), func.coalesce(Record.raw['errorType'].as_string(), '').not_in(['cancelled', 'interrupted', 'skipped']))

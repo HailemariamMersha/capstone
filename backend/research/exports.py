@@ -64,7 +64,7 @@ def combined_rows(data):
         parent['measurement.interruptionReason'] = measurement.get('interruptionReason')
         config = data['session'].get('config') or {}
         if config.get('tripId'):
-            parent.update(flatten({k: config[k] for k in ('tripId', 'segmentIndex', 'collectionMode', 'flight', 'transferSchedule', 'measurementSuiteVersion') if k in config}, 'session.'))
+            parent.update(flatten({k: config[k] for k in ('tripId', 'segmentIndex', 'collectionMode', 'flight', 'transferSchedule', 'measurementSuiteVersion', 'configHash', 'configVersion') if k in config}, 'session.'))
             if isinstance(config.get('detectorPolicy'), dict):
                 parent['session.detectorPolicyVersion'] = config['detectorPolicy'].get('version')
         trip = data.get('trip') or {}
@@ -99,3 +99,26 @@ def csv_text(rows):
     for row in rows:
         writer.writerow({k: "'" + v if isinstance(v, str) and v.startswith(('=', '+', '-', '@', '\t', '\r', '\n')) else v for k, v in row.items()})
     return output.getvalue()
+
+
+def schedule_window_rows(events):
+    from datetime import datetime, timezone
+    def iso(value):
+        return datetime.fromtimestamp(value / 1000, timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z') if isinstance(value,(int,float)) else None
+    result = {}
+    stages=['round_plan','round_window_admission','round_window_started','round_window_released']
+    for event in sorted(events,key=lambda e:stages.index(e.get('kind')) if e.get('kind') in stages else -1):
+        kind = event.get('kind','')
+        if kind not in ('round_plan','round_window_admission','round_window_started','round_window_released'): continue
+        d = event.get('details') or {}
+        w = d.get('window') or (d if kind.startswith('round_window_') else {})
+        if not w.get('id'): continue
+        row = result.setdefault(w['id'], {'windowId':w['id'],'roundId':d.get('roundId'),'profile':d.get('profile')})
+        row.update(plannedStartAt=iso(w.get('startAt')),plannedEndAt=iso(w.get('endAt')),actualStartAt=iso(w.get('startedAt')),
+            actualReleaseAt=iso(w.get('releasedAt')),mlabFinishedAt=iso(w.get('mlabFinishedAt')),admitted=w.get('admitted'),
+            status=('interrupted' if w.get('interrupted') else 'released') if w.get('finished') else 'started' if w.get('startedAt') is not None else 'admitted' if w.get('admitted') is True else 'not_admitted' if w.get('admitted') is False else 'planned',
+            reason=w.get('reason',row.get('reason')),countsScope='planned_opportunities_not_packets')
+        for column,key in [('excludedIcmpBursts','icmp_burst'),('excludedUdpBursts','udp_echo'),('excludedTcpAttempts','tcp_connect')]:
+            row[column]=None if w.get('admitted') is None else (w.get('excluded') or {}).get(key) if w.get('admitted') else 0
+        if d.get('profile'): row['profile']=d['profile']
+    return list(result.values())
