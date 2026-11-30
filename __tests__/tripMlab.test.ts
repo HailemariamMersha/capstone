@@ -54,7 +54,7 @@ test('previous consent and missing consent cannot arm automatic publication', as
   await expect(requireMlabConsent('a')).rejects.toThrow('updated');
   (secureStorage.getItem as jest.Mock).mockResolvedValue(
     JSON.stringify({
-      consentVersion: 'skymeasure-paper-core-2026-11-30-hourly',
+      consentVersion: 'skymeasure-paper-core-2026-11-30-early-hourly',
     }),
   );
   await requireMlabConsent('a');
@@ -103,6 +103,40 @@ test('single trip run stores both directions in its segment using receiver-side 
     native.run.mock.invocationCallOrder[0],
   );
   expect(store.finishAttempt).toHaveBeenCalledTimes(2);
+});
+test('scheduled native tests carry the trip and round identity used for early-pair admission', async () => {
+  const scheduled = jest.fn().mockResolvedValue(reply());
+  NativeModules.CapstoneNdt7 = { ...native, runScheduled: scheduled };
+  const endAt = Date.now() + 60000;
+  await runTripMlab(
+    store,
+    'segment',
+    MLAB_CONSENT,
+    'wifi',
+    snapshot,
+    new AbortController().signal,
+    undefined,
+    true,
+    undefined,
+    {
+      profile: 'hourly',
+      endAt,
+      groundTest: true,
+      tripId: 'trip-a',
+      roundIndex: 2,
+    },
+  );
+  expect(scheduled).toHaveBeenCalledWith(
+    'ndt7_download',
+    MLAB_CONSENT,
+    'wifi',
+    'hourly',
+    endAt,
+    true,
+    'trip-a',
+    2,
+  );
+  expect(native.run).not.toHaveBeenCalled();
 });
 test('byte-capped downloads and missing receiver telemetry never become zero or successful speeds', async () => {
   native.run.mockResolvedValue(

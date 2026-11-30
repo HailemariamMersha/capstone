@@ -2,6 +2,7 @@ import { SUITE, configHash } from '../../src/config/suiteConfig.ts';
 import {
   planRound,
   admitRoundWindow,
+  windowAdmission,
   takeRoundDue,
   windowBlocks,
   nextWindowDeadline,
@@ -138,6 +139,7 @@ export async function runSchedule(deps, options) {
   const qualifiedAt =
     options.paired?.qualifiedAt ?? startedAt + QUALIFICATION_MS;
   const trip = {
+    id: options.tripId ?? `baseline-${startedAt}`,
     startedAt,
     endedAt: null,
     phase: 'watching',
@@ -671,19 +673,13 @@ export async function runSchedule(deps, options) {
           w = plan.window;
         if (w && w.admitted == null && now >= w.startAt - 45000) {
           const quota = options.mlab
-            ? await (deps.mlabAdmission?.() ??
-                Promise.resolve({ allowed: true, reason: 'eligible' }))
+            ? await (deps.mlabAdmission?.({
+                tripId: trip.id,
+                roundIndex: plan.roundIndex,
+              }) ?? Promise.resolve({ allowed: true, reason: 'eligible' }))
             : { allowed: false, reason: 'mlab_not_authorized' };
-          const fits =
-            now +
-              SUITE.mlab.window.watchdogMs +
-              SUITE.mlab.window.cleanupGuardMs <
-            w.endAt;
-          admitRoundWindow(
-            plan,
-            quota.allowed && fits,
-            fits ? quota.reason : 'window_expired',
-          );
+          const admission = windowAdmission(plan, quota, now, suite);
+          admitRoundWindow(plan, admission.allowed, admission.reason);
           await sink.event('round_window_admission', {
             ...plan,
             window: { ...w },
@@ -713,6 +709,11 @@ export async function runSchedule(deps, options) {
                   SUITE.mlab.window.watchdogMs,
                   w.endAt - SUITE.mlab.window.cleanupGuardMs - now,
                 ),
+                {
+                  tripId: trip.id,
+                  roundIndex: plan.roundIndex,
+                  roundId: plan.roundId,
+                },
               );
               trip.mlab.status = results.every(r => r.success)
                 ? 'complete'

@@ -17,6 +17,7 @@ export interface RoundWindow {
   releasedAt?: number;
   mlabFinishedAt?: number;
   invoked?: boolean;
+  deferredUntil?: number;
   excluded: Record<string, number>;
 }
 export interface RoundPlan {
@@ -38,6 +39,8 @@ export function planRound(
   const start = anchorAt + roundIndex * suite.round.intervalMs;
   const profile = suite.mlab.profile as MlabProfile;
   const window = suite.mlab.window;
+  const cadence = suite.mlab.profiles[profile];
+  const initial = cadence.initialSpacingRounds ?? cadence.everyRounds;
   return {
     version: 1,
     roundId: `${anchorAt}:${roundIndex}`,
@@ -47,7 +50,9 @@ export function planRound(
     configHash: configHash(suite),
     profile,
     window:
-      roundIndex % suite.mlab.profiles[profile].everyRounds === 0
+      roundIndex === 0 ||
+      (roundIndex >= initial &&
+        (roundIndex - initial) % cadence.everyRounds === 0)
         ? {
             id: `${anchorAt}:${roundIndex}:mlab`,
             startAt: start + window.startOffsetMs,
@@ -62,6 +67,47 @@ export function planRound(
             excluded: {},
           }
         : null,
+  };
+}
+
+/** A reserved window may wait for cooldown, but must retain the full watchdog/cleanup. */
+export function windowAdmission(
+  plan: RoundPlan,
+  quota: {
+    allowed: boolean;
+    reason: string;
+    ledger?: { nextEligibleAt: number | null } | null;
+    nextEligibleAt?: number | null;
+  },
+  now: number,
+  suite: SuiteConfig = SUITE,
+) {
+  const w = plan.window;
+  if (!w) return { allowed: false, reason: 'no_window' };
+  const next = quota.ledger?.nextEligibleAt ?? quota.nextEligibleAt;
+  const deferred =
+    !quota.allowed &&
+    quota.reason === 'QUOTA_SPACING' &&
+    Number.isSafeInteger(next) &&
+    Number(next) >= now;
+  if (!quota.allowed && !deferred)
+    return { allowed: false, reason: quota.reason };
+  const launch = Math.max(now, w.launchAt, deferred ? Number(next) : 0);
+  if (
+    launch + suite.mlab.window.watchdogMs + suite.mlab.window.cleanupGuardMs >
+    w.endAt
+  )
+    return {
+      allowed: false,
+      reason: deferred ? quota.reason : 'window_expired',
+    };
+  if (deferred) {
+    w.launchAt = launch;
+    w.deferredUntil = Number(next);
+  }
+  return {
+    allowed: true,
+    reason: deferred ? 'eligible_after_spacing' : quota.reason,
   };
 }
 /** Whole ordinary attempt bounds, including failed replies. No shortened probes. */

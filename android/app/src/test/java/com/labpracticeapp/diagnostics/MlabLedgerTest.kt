@@ -54,4 +54,29 @@ class MlabLedgerTest {
         val ledger=MlabLedger(prefs(mapOf("runs" to "broken")))
         assertThrows(Exception::class.java){ledger.check(limits,"hourly",now)}
     }
+    @Test fun earlyPairRequiresSameTripFirstRoundAndSurvivesRestart() {
+        val p=prefs();var ledger=MlabLedger(p)
+        val l=MlabLedger.Limits(16,3300000,36,120000,2,1800000)
+        assertTrue(ledger.reserve("first",l,"hourly",now,window=MlabLedger.Window("trip-a",0)).getBoolean("allowed"))
+        ledger.finish("first",true,"complete",now+20000)
+        ledger=MlabLedger(p)
+        val early=MlabLedger.Window("trip-a",2)
+        val before=ledger.check(l,"hourly",now+1799999,window=early)
+        assertFalse(before.getBoolean("allowed"));assertEquals(now+1800000,before.getLong("nextEligibleAt"))
+        assertFalse(ledger.check(l,"hourly",now+1800000,window=MlabLedger.Window("trip-b",2)).getBoolean("allowed"))
+        assertFalse(ledger.check(l,"hourly",now+1800000,window=MlabLedger.Window("trip-b",0)).getBoolean("allowed"))
+        assertFalse(ledger.check(l,"hourly",now+1800000).getBoolean("allowed"))
+        assertTrue(ledger.reserve("second",l,"hourly",now+1800000,window=early).getBoolean("allowed"))
+        ledger.finish("second",true,"complete",now+1820000)
+        assertFalse(ledger.check(l,"hourly",now+3600000,window=early).getBoolean("allowed"))
+        assertFalse(ledger.check(l,"hourly",now+3600000,window=MlabLedger.Window("trip-a",6)).getBoolean("allowed"))
+        assertTrue(ledger.check(l,"hourly",now+5100000,window=MlabLedger.Window("trip-a",6)).getBoolean("allowed"))
+    }
+    @Test fun orphanFirstPairRetainsItsSlotAndCannotProvideAnotherTripAnEarlyException() {
+        val ledger=MlabLedger(prefs());val l=MlabLedger.Limits(1,3300000,36,120000,2,1800000)
+        ledger.reserve("first",l,"hourly",now,window=MlabLedger.Window("trip-a",0))
+        val state=ledger.check(l,"hourly",now+1800000,window=MlabLedger.Window("trip-a",2))
+        assertEquals("orphaned",state.getJSONArray("entries").getJSONObject(0).getString("status"))
+        assertEquals("QUOTA_COUNT",state.getString("reason"))
+    }
 }

@@ -2,6 +2,7 @@ import { SUITE, resolveSuite, configHash } from '../config/suiteConfig';
 import {
   planRound,
   admitRoundWindow,
+  windowAdmission,
   takeRoundDue,
   windowBlocks,
   nextWindowDeadline,
@@ -1466,27 +1467,20 @@ async function loop(signal: AbortSignal) {
           now >= window.startAt - 45000
         ) {
           const quota = trip!.mlab
-            ? await mlabAdmission(plan.profile)
+            ? await mlabAdmission(plan.profile, {
+                tripId: trip!.id,
+                roundIndex: plan.roundIndex,
+              })
             : { allowed: false, reason: 'mlab_disabled' };
-          const fits =
-            Date.now() +
-              suite.mlab.window.watchdogMs +
-              suite.mlab.window.cleanupGuardMs <
-            window.endAt;
+          const admission = windowAdmission(plan, quota, Date.now(), suite);
           admitRoundWindow(
             plan,
-            quota.allowed &&
-              wifi.validated &&
-              fits &&
-              workQualified() &&
-              !ended(),
+            admission.allowed && wifi.validated && workQualified() && !ended(),
             !workQualified() || ended()
               ? 'connection_not_qualified'
-              : !fits
-              ? 'window_expired'
               : !wifi.validated
               ? 'wifi_internet_unvalidated'
-              : quota.reason,
+              : admission.reason,
             suite,
           );
           await record('round_window_admission', {
@@ -1558,6 +1552,8 @@ async function loop(signal: AbortSignal) {
                   () => probeInterruptionReason,
                   {
                     profile: plan.profile,
+                    tripId: trip!.id,
+                    roundIndex: plan.roundIndex,
                     groundTest: trip!.groundTest ?? false,
                     endAt: window.endAt - suite.mlab.window.cleanupGuardMs,
                   },

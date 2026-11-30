@@ -628,7 +628,7 @@ test('paired paper runs send no heavy tests, traces or resolver discovery', asyn
   );
 });
 
-test('one-hour full paired suite retains all app tests, one M-Lab pair and serialized execution', async () => {
+test('one-hour full paired suite retains all app tests, two M-Lab pairs and serialized execution', async () => {
   const r = await simulate({
     durationMs: 3600000,
     policy: PAPER_TRIP_POLICY,
@@ -644,7 +644,7 @@ test('one-hour full paired suite retains all app tests, one M-Lab pair and seria
   for (const type of ['traceroute', 'cdn_fetch', 'dns_resolver'])
     assert.ok(count(r.saved, type) >= 3, type);
   for (const type of ['ndt7_download', 'ndt7_upload'])
-    assert.equal(count(r.saved, type), 1, type);
+    assert.equal(count(r.saved, type), 2, type);
   assert.equal(count(r.saved, 'download') + count(r.saved, 'upload'), 0);
   const scope = r.events.find(e => e.kind === 'validation_scope');
   assert.equal(scope.details.mode, 'paired_full_shared_load');
@@ -1133,7 +1133,7 @@ test('configured M-Lab reservation remains exclusive after early completion, wit
   );
   assert.deepEqual(overlap, []);
   assert.equal(r.events.filter(e => e.kind === 'upload_pause').length, 0);
-  assert.equal(r.saved.filter(m => m.type === 'ndt7_download').length, 1);
+  assert.equal(r.saved.filter(m => m.type === 'ndt7_download').length, 2);
   assert.ok(
     r.events.some(
       e =>
@@ -1301,15 +1301,23 @@ test('preflight covers independently configured ICMP/TCP and control destination
   assert.equal(light.get('tcp_primary'), 'tcp.example.org');
 });
 
-test('ninety-minute current reference runs execute two hourly M-Lab pairs and keep the last pair status current', async () => {
+test('ninety-minute current reference runs execute two initial M-Lab pairs and keep the last pair status current', async () => {
   const r = await simulate({ durationMs: 90 * 60000, policy: PAPER_TRIP_POLICY, controls: false, mlab: true });
   const starts = r.saved.filter(m => m.type === 'ndt7_download').map(start);
   assert.equal(starts.length, 2);
-  assert.equal(starts[1] - starts[0], 3600000);
+  assert.equal(starts[1] - starts[0], 1800000);
   assert.equal(r.saved.filter(m => m.type === 'ndt7_upload').length, 2);
   assert.equal(r.trip.mlab.status, 'complete');
   assert.equal(r.overlap, false);
   assert.equal(r.events.some(e => e.kind === 'upload_pause'), false);
+});
+test('after the early second pair the reference returns to hourly slots across segment boundaries', async () => {
+  const r = await simulate({ durationMs: 150 * 60000, policy: PAPER_TRIP_POLICY, controls: false, mlab: true });
+  const starts = r.saved.filter(m => m.type === 'ndt7_download').map(start);
+  assert.equal(starts.length, 3);
+  assert.equal(starts[1] - starts[0], 1800000);
+  assert.equal(starts[2] - starts[1], 3600000);
+  assert.equal(r.overlap, false);
 });
 
 test('reference summary retains separate target medians instead of pooling primary and fixed-control latency', () => {

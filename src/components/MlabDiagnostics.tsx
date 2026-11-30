@@ -27,8 +27,9 @@ export default function MlabDiagnostics() {
     >
       <View style={styles.panel}>
         <Text>
-          Hourly opportunities share one installation-wide frequency history.
-          Bytes are reported without a data cap.
+          Two first-hour opportunities, then hourly, share one installation-wide
+          history. The second-pair 30-minute exception requires the same trip’s
+          recorded first pair. Bytes are reported without a data cap.
         </Text>
         <Button onPress={refresh}>Refresh frequency history</Button>
         {error ? <Text accessibilityRole="alert">{error}</Text> : null}

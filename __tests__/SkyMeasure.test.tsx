@@ -26,8 +26,8 @@ const mockSession = {
 const mockProfile = {
   participantId: 'p',
   role: 'participant',
-  consentVersion: 'skymeasure-paper-core-2026-11-30-hourly',
-  requiredConsentVersion: 'skymeasure-paper-core-2026-11-30-hourly',
+  consentVersion: 'skymeasure-paper-core-2026-11-30-early-hourly',
+  requiredConsentVersion: 'skymeasure-paper-core-2026-11-30-early-hourly',
   mobileUploads: false,
 };
 jest.mock('../src/auth/client', () => ({

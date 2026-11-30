@@ -8,7 +8,11 @@ import org.json.JSONObject
 
 /** Installation-scoped frequency history. Bytes are observations, never admission criteria. */
 class MlabLedger(private val prefs: SharedPreferences) {
-    data class Limits(val maxRuns: Int, val spacingMs: Long, val directions: Int, val orphanAfterMs: Long = 120000)
+    data class Limits(val maxRuns: Int, val spacingMs: Long, val directions: Int, val orphanAfterMs: Long = 120000,
+        val initialSpacingRounds: Int = 0, val initialMinSpacingMs: Long = spacingMs)
+    data class Window(val tripId: String, val roundIndex: Int) {
+        init { require(tripId.isNotBlank() && tripId.length <= 256 && roundIndex in 0..10000) }
+    }
     private fun save(rows: List<JSONObject>) {
         check(prefs.edit().putString("frequencyV3", JSONArray(rows).toString()).commit()) { "Cannot save frequency history" }
     }
@@ -41,29 +45,36 @@ class MlabLedger(private val prefs: SharedPreferences) {
         return result
     }
     private var orphanAfterMs: Long = 120000
-    private fun reason(rows: List<JSONObject>, l: Limits, at: Long) = QuotaPolicy.reason(
-        rows.map { QuotaRun(it.getLong("at"), it.optBoolean("pending"), it.optInt("directionStarts", 2)) }, at, l.maxRuns, l.spacingMs, l.directions)
-    @Synchronized fun check(l: Limits, profile: String, now: Long = System.currentTimeMillis(), activeIds: Set<String> = emptySet()): JSONObject {
+    private fun spacing(rows: List<JSONObject>, l: Limits, at: Long, window: Window?): Long {
+        val previous = rows.lastOrNull { it.getLong("at") > at - 86400000L } ?: return l.spacingMs
+        return if (window != null && l.initialSpacingRounds > 0 && window.roundIndex == l.initialSpacingRounds &&
+            previous.optString("tripId") == window.tripId && previous.optInt("roundIndex", -1) == 0 &&
+            at - previous.getLong("at") <= 3600000L) l.initialMinSpacingMs else l.spacingMs
+    }
+    private fun reason(rows: List<JSONObject>, l: Limits, at: Long, window: Window?) = QuotaPolicy.reason(
+        rows.map { QuotaRun(it.getLong("at"), it.optBoolean("pending"), it.optInt("directionStarts", 2)) }, at, l.maxRuns, spacing(rows,l,at,window), l.directions)
+    @Synchronized fun check(l: Limits, profile: String, now: Long = System.currentTimeMillis(), activeIds: Set<String> = emptySet(), window: Window? = null): JSONObject {
         orphanAfterMs = l.orphanAfterMs
         val rows = rows(now, activeIds)
-        val why = reason(rows, l, now)
-        val candidates = (listOf(now) + rows.map { it.getLong("at") + 86400000L } + rows.map { it.getLong("at") + l.spacingMs }).distinct().sorted()
-        val next = candidates.firstOrNull { it >= now && reason(rows, l, it) == "eligible" }
+        val why = reason(rows, l, now, window)
+        val candidates = (listOf(now) + rows.map { it.getLong("at") + 86400000L } + rows.flatMap { listOf(it.getLong("at") + l.spacingMs,it.getLong("at") + l.initialMinSpacingMs) }).distinct().sorted()
+        val next = candidates.firstOrNull { it >= now && reason(rows, l, it, window) == "eligible" }
         val entries = rows.map { JSONObject(it.toString()).put("ageMs", (now - it.getLong("at")).coerceAtLeast(0)).put("expiresAt", it.getLong("at") + 86400000L) }
         return JSONObject().put("ledgerVersion", 3).put("capturedAt", now).put("profile", profile)
             .put("allowed", why == "eligible").put("reason", why).put("usedPairs", rows.size)
-            .put("maxPairs", l.maxRuns).put("minSpacingMs", l.spacingMs).put("maxDirectionStarts", l.directions)
+            .put("maxPairs", l.maxRuns).put("minSpacingMs", spacing(rows,l,now,window)).put("maxDirectionStarts", l.directions)
             .put("nextEligibleAt", next ?: JSONObject.NULL).put("entries", JSONArray(entries))
             .put("byteAccounting", "observed_application_payload_only")
     }
-    @Synchronized fun reserve(id: String, l: Limits, profile: String, now: Long = System.currentTimeMillis(), activeIds: Set<String> = emptySet(), groundTest: Boolean? = null): JSONObject {
-        val decision = check(l, profile, now, activeIds)
+    @Synchronized fun reserve(id: String, l: Limits, profile: String, now: Long = System.currentTimeMillis(), activeIds: Set<String> = emptySet(), groundTest: Boolean? = null, window: Window? = null): JSONObject {
+        val decision = check(l, profile, now, activeIds, window)
         if (!decision.getBoolean("allowed")) return decision
         val rows = rows(now, activeIds)
         if (rows.any { it.getString("id") == id }) return decision.put("allowed", false).put("reason", "DUPLICATE_RUN")
         val entry = JSONObject().put("id", id).put("at", now).put("pending", true).put("status", "pending")
             .put("profile", profile).put("groundTest", groundTest ?: JSONObject.NULL).put("directionStarts", 2).put("migrated", false)
             .put("observedDownloadBytes", JSONObject.NULL).put("observedUploadBytes", JSONObject.NULL)
+        if (window != null) entry.put("tripId",window.tripId).put("roundIndex",window.roundIndex)
         save(rows + entry)
         return decision
     }

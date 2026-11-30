@@ -159,6 +159,18 @@ export function validateSuite(value: unknown): SuiteConfig {
     throw new Error('Hourly M-Lab requires an hourly consent version');
   for (const [name, p] of Object.entries(s.mlab.profiles)) {
     integer('everyRounds', p.everyRounds, 1, 96);
+    integer(
+      'initialSpacingRounds',
+      p.initialSpacingRounds ?? p.everyRounds,
+      1,
+      p.everyRounds,
+    );
+    integer(
+      'initialMinSpacingMs',
+      p.initialMinSpacingMs ?? p.minSpacingMs,
+      name === 'hourly' ? 1800000 : 21300000,
+      p.minSpacingMs,
+    );
     integer('maxRunsPer24h', p.maxRunsPer24h, 1, name === 'spread4' ? 4 : 16);
     integer(
       'minSpacingMs',
@@ -166,6 +178,13 @@ export function validateSuite(value: unknown): SuiteConfig {
       name === 'spread4' ? 21300000 : 3300000,
       86400000,
     );
+    if (
+      (p.initialSpacingRounds ?? p.everyRounds) * s.round.intervalMs <
+      (p.initialMinSpacingMs ?? p.minSpacingMs)
+    )
+      throw new Error(
+        'Initial M-Lab schedule is shorter than its minimum spacing',
+      );
   }
   const w = s.mlab.window;
   integer('window.startOffsetMs', w.startOffsetMs, 0, s.round.intervalMs);

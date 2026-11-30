@@ -5,6 +5,36 @@ import path from 'node:path';
 import os from 'node:os';
 import { createMlabLedger } from './mlab-ledger.mjs';
 
+test('early-pair cooldown is linked to the same trip first test and survives ledger recreation', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'skymeasure-early-pair-'));
+  const file = path.join(dir, 'ledger.json');
+  let now = 1000000000;
+  try {
+    let ledger = createMlabLedger(file, () => now);
+    assert.equal((await ledger.reserve('first', { tripId: 'a', roundIndex: 0 })).allowed, true);
+    await ledger.finish('first', null, true, 'complete');
+    now += 1799999;
+    ledger = createMlabLedger(file, () => now);
+    let state = await ledger.admission({ tripId: 'a', roundIndex: 2 });
+    assert.equal(state.reason, 'QUOTA_SPACING');
+    assert.equal(state.nextEligibleAt, now + 1);
+    now++;
+    assert.equal((await ledger.reserve('restart', { tripId: 'b', roundIndex: 0 })).allowed, false);
+    assert.equal((await ledger.reserve('wrong-trip', { tripId: 'b', roundIndex: 2 })).allowed, false);
+    assert.equal((await ledger.admission()).allowed, false);
+    assert.equal((await ledger.reserve('second', { tripId: 'a', roundIndex: 2 })).allowed, true);
+    await ledger.finish('second', null, true, 'complete');
+    now += 1800000;
+    assert.equal((await ledger.admission({ tripId: 'a', roundIndex: 2 })).allowed, false);
+    assert.equal((await ledger.admission({ tripId: 'a', roundIndex: 6 })).allowed, false);
+    now += 1500000;
+    state = await ledger.admission({ tripId: 'a', roundIndex: 6 });
+    assert.equal(state.allowed, true);
+    assert.equal(state.minSpacingMs, 3300000);
+    assert.equal(state.usedPairs, 2);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('frequency history survives recreation, keeps orphan slots and ignores byte amounts', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'skymeasure-frequency-'));
   let now = 1000000000;

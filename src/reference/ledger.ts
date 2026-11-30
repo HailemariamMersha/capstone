@@ -13,6 +13,8 @@ export interface FrequencyEntry {
   observedDownloadBytes: number | null;
   observedUploadBytes: number | null;
   legacyChargedBytes?: number;
+  tripId?: string | null;
+  roundIndex?: number | null;
 }
 export interface FrequencyLedger {
   ledgerVersion: number;
@@ -66,9 +68,18 @@ export function parseLedger(value: unknown): FrequencyLedger {
 }
 export async function frequencyLedger(
   profile: MlabProfile = SUITE.mlab.profile as MlabProfile,
+  window?: { tripId: string; roundIndex: number },
 ): Promise<FrequencyLedger | null> {
   if (!NativeModules.CapstoneNdt7?.admission) return null;
   return parseLedger(
-    JSON.parse(await NativeModules.CapstoneNdt7.admission(profile)),
+    JSON.parse(
+      await (window && NativeModules.CapstoneNdt7.admissionForWindow
+        ? NativeModules.CapstoneNdt7.admissionForWindow(
+            profile,
+            window.tripId,
+            window.roundIndex,
+          )
+        : NativeModules.CapstoneNdt7.admission(profile)),
+    ),
   );
 }

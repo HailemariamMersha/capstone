@@ -43,7 +43,8 @@ export function createMlabLedger(file, now = Date.now) {
           r.status = 'orphaned';
         }
         return r;
-      });
+      })
+      .sort((a, b) => a.at - b.at);
   }
   async function save() {
     await mkdir(path.dirname(file), { recursive: true });
@@ -62,7 +63,18 @@ export function createMlabLedger(file, now = Date.now) {
       await unlink(file + '.lock');
     }
   }
-  function reason(at) {
+  function spacing(at, window) {
+    const previous = rows.filter(r => r.at > at - 86400000).at(-1);
+    return previous &&
+      window?.tripId &&
+      window.roundIndex === policy.initialSpacingRounds &&
+      previous.tripId === window.tripId &&
+      previous.roundIndex === 0 &&
+      at - previous.at <= 3600000
+      ? policy.initialMinSpacingMs
+      : policy.minSpacingMs;
+  }
+  function reason(at, window) {
     const recent = rows.filter(r => r.at > at - 86400000);
     return recent.some(r => r.at > at)
       ? 'CLOCK_ROLLBACK'
@@ -71,15 +83,19 @@ export function createMlabLedger(file, now = Date.now) {
       : recent.reduce((n, r) => n + (r.directionStarts ?? 2), 0) + 2 >
         SUITE.mlab.maxDirectionStartsPer24h
       ? 'QUOTA_DIRECTIONS'
-      : recent.some(r => at - r.at < policy.minSpacingMs)
+      : recent.some(r => at - r.at < spacing(at, window))
       ? 'QUOTA_SPACING'
       : 'eligible';
   }
-  function snapshot() {
-    const why = reason(now());
+  function snapshot(window) {
+    const why = reason(now(), window);
     const candidates = [
       now(),
-      ...rows.flatMap(r => [r.at + policy.minSpacingMs, r.at + 86400000]),
+      ...rows.flatMap(r => [
+        r.at + policy.minSpacingMs,
+        r.at + (policy.initialMinSpacingMs ?? policy.minSpacingMs),
+        r.at + 86400000,
+      ]),
     ].sort((a, b) => a - b);
     return {
       ledgerVersion: 3,
@@ -89,10 +105,11 @@ export function createMlabLedger(file, now = Date.now) {
       reason: why,
       usedPairs: rows.length,
       maxPairs: policy.maxRunsPer24h,
-      minSpacingMs: policy.minSpacingMs,
+      minSpacingMs: spacing(now(), window),
       maxDirectionStarts: SUITE.mlab.maxDirectionStartsPer24h,
       nextEligibleAt:
-        candidates.find(t => t >= now() && reason(t) === 'eligible') ?? null,
+        candidates.find(t => t >= now() && reason(t, window) === 'eligible') ??
+        null,
       byteAccounting: 'observed_application_payload_only',
       entries: rows.map(r => ({
         ...r,
@@ -102,18 +119,18 @@ export function createMlabLedger(file, now = Date.now) {
     };
   }
   return {
-    async admission() {
+    async admission(window) {
       try {
         await load();
-        return snapshot();
+        return snapshot(window);
       } catch {
         return { allowed: false, reason: 'STORAGE' };
       }
     },
-    async reserve(id) {
+    async reserve(id, window) {
       return locked(async () => {
         await load();
-        const decision = snapshot();
+        const decision = snapshot(window);
         if (!decision.allowed) return decision;
         if (rows.some(r => r.id === id))
           return { ...decision, allowed: false, reason: 'DUPLICATE_RUN' };
@@ -126,6 +143,9 @@ export function createMlabLedger(file, now = Date.now) {
           observedDownloadBytes: null,
           observedUploadBytes: null,
           migrated: false,
+          ...(window?.tripId
+            ? { tripId: window.tripId, roundIndex: window.roundIndex }
+            : {}),
         });
         await save();
         return decision;

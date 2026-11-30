@@ -72,3 +72,24 @@ test('target labels distinguish destination, control role and TCP port without u
     targetGroupKey({ type: 'icmp_burst', targetHost: '142.250.190.238' }),
   );
 });
+test('window admission passes trip/round identity to the native guard instead of relaxing the ordinary guard', async () => {
+  NativeModules.CapstoneNdt7 = {
+    admission: jest.fn().mockResolvedValue(JSON.stringify(snapshot)),
+    admissionForWindow: jest
+      .fn()
+      .mockResolvedValue(
+        JSON.stringify({ ...snapshot, minSpacingMs: 1800000 }),
+      ),
+  };
+  expect(
+    (await frequencyLedger('hourly', { tripId: 'trip-a', roundIndex: 2 }))
+      ?.minSpacingMs,
+  ).toBe(1800000);
+  expect(NativeModules.CapstoneNdt7.admissionForWindow).toHaveBeenCalledWith(
+    'hourly',
+    'trip-a',
+    2,
+  );
+  await frequencyLedger('hourly');
+  expect(NativeModules.CapstoneNdt7.admission).toHaveBeenCalledWith('hourly');
+});

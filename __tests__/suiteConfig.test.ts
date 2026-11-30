@@ -7,6 +7,7 @@ import {
 import {
   planRound,
   admitRoundWindow,
+  windowAdmission,
   omittedByWindow,
   takeRoundDue,
 } from '../src/trips/roundPlan';
@@ -49,7 +50,7 @@ test.each([1, 14, 24])(
   '%i-hour plan has hourly opportunities and counts whole bursts',
   hours => {
     const plans = Array.from({ length: hours * 4 }, (_, i) => planRound(0, i));
-    expect(plans.filter(p => p.window)).toHaveLength(hours);
+    expect(plans.filter(p => p.window)).toHaveLength(hours + 1);
     const p = plans[0];
     expect(p.window?.admitted).toBeNull();
     admitRoundWindow(p, true, 'eligible');
@@ -66,6 +67,55 @@ test.each([1, 14, 24])(
     );
   },
 );
+test('first two opportunities are thirty minutes apart, then hourly; legacy snapshots retain their cadence', () => {
+  const indices = Array.from({ length: 16 }, (_, i) => i).filter(
+    i => planRound(0, i).window,
+  );
+  expect(indices).toEqual([0, 2, 6, 10, 14]);
+  const legacy: any = JSON.parse(JSON.stringify(SUITE));
+  delete legacy.mlab.profiles.hourly.initialSpacingRounds;
+  delete legacy.mlab.profiles.hourly.initialMinSpacingMs;
+  expect(
+    [0, 1, 2, 3, 4, 5, 6, 7, 8].filter(i => planRound(0, i, legacy).window),
+  ).toEqual([0, 4, 8]);
+});
+test('cooldown may defer launch within a window without shortening watchdog/cleanup or allowing early dispatch', () => {
+  const plan = planRound(0, 2),
+    w = plan.window!;
+  const next = w.startAt + 15000;
+  expect(
+    windowAdmission(
+      plan,
+      {
+        allowed: false,
+        reason: 'QUOTA_SPACING',
+        ledger: { nextEligibleAt: next },
+      },
+      w.startAt - 45000,
+    ),
+  ).toEqual({ allowed: true, reason: 'eligible_after_spacing' });
+  expect(w.launchAt).toBe(next);
+  expect(w.deferredUntil).toBe(next);
+  const late = planRound(0, 2);
+  expect(
+    windowAdmission(
+      late,
+      {
+        allowed: false,
+        reason: 'QUOTA_SPACING',
+        nextEligibleAt: w.endAt - 69000,
+      },
+      w.startAt - 45000,
+    ).allowed,
+  ).toBe(false);
+  expect(
+    windowAdmission(
+      planRound(0, 2),
+      { allowed: false, reason: 'QUOTA_COUNT', nextEligibleAt: next },
+      w.startAt - 45000,
+    ).allowed,
+  ).toBe(false);
+});
 test('cache observations preserve mixed layers and null/zero age', () => {
   expect(
     parseCache({

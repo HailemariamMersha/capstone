@@ -346,7 +346,7 @@ test('quota refusal records a skipped pair and does not suppress ordinary light 
   expect(admission[2].window).toMatchObject({ admitted: false, excluded: {} });
 });
 
-test('hourly default admits two isolated windows during a ninety-minute trip', async () => {
+test('initial pair windows are thirty minutes apart during a ninety-minute trip', async () => {
   const mlab = require('../src/reference/tripMlab');
   globalThis.fetch = jest.fn(async () => ({
     ok: true,
@@ -360,5 +360,53 @@ test('hourly default admits two isolated windows during a ninety-minute trip', a
     (e: any) => e[1] === 'round_window_started',
   ) as any[];
   expect(invocations).toHaveLength(2);
-  expect(invocations[1][2].startAt - invocations[0][2].startAt).toBe(3600000);
+  expect(invocations[1][2].startAt - invocations[0][2].startAt).toBe(1800000);
+});
+
+test('native cooldown defers an early second launch inside its original exclusive window', async () => {
+  const mlab = require('../src/reference/tripMlab');
+  let eligibleAt = 0;
+  mlab.mlabAdmission.mockImplementation(
+    async (_profile: string, window: any) => {
+      if (window?.roundIndex === 2) {
+        eligibleAt =
+          mockTrips[0].firstQualifiedAt + 2 * 900000 + 750000 + 15000;
+        return {
+          allowed: false,
+          reason: 'QUOTA_SPACING',
+          ledger: { nextEligibleAt: eligibleAt },
+        };
+      }
+      return { allowed: true, reason: 'eligible' };
+    },
+  );
+  const starts: number[] = [];
+  mlab.runTripMlab.mockImplementation(async () => {
+    starts.push(Date.now());
+    return [
+      { type: 'ndt7_download', success: true },
+      { type: 'ndt7_upload', success: true },
+    ];
+  });
+  globalThis.fetch = jest.fn(async () => ({
+    ok: true,
+    headers: { get: () => '1' },
+    text: async () => JSON.stringify({ asn: 14593 }),
+  })) as any;
+  await startTrip('owner', {});
+  await jest.advanceTimersByTimeAsync(50 * 60000);
+  expect(starts).toHaveLength(2);
+  expect(starts[1]).toBeGreaterThanOrEqual(eligibleAt);
+  const decision: any = mockEvents.find(
+    (e: any) => e[1] === 'round_window_admission' && e[2].roundIndex === 2,
+  );
+  expect(decision[2].window).toMatchObject({
+    admitted: true,
+    reason: 'eligible_after_spacing',
+    deferredUntil: eligibleAt,
+  });
+  expect(mlab.runTripMlab.mock.calls[1][9]).toMatchObject({
+    tripId: mockTrips[0].id,
+    roundIndex: 2,
+  });
 });

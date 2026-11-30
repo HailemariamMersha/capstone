@@ -70,7 +70,13 @@ export async function runTripMlab(
   scheduledAt?: number,
   uncapped = false,
   interruptionReason?: () => string | null,
-  policy?: { profile: MlabProfile; endAt: number; groundTest?: boolean },
+  policy?: {
+    profile: MlabProfile;
+    endAt: number;
+    groundTest?: boolean;
+    tripId?: string;
+    roundIndex?: number;
+  },
 ) {
   if (consent !== MLAB_CONSENT)
     throw new Error('M-Lab publication consent required.');
@@ -89,6 +95,16 @@ export async function runTripMlab(
           profile: string,
           endAt: number,
           groundTest: boolean,
+        ): Promise<string>;
+        runScheduled?(
+          id: string,
+          consent: string,
+          handle: string,
+          profile: string,
+          endAt: number,
+          groundTest: boolean,
+          tripId: string,
+          roundIndex: number,
         ): Promise<string>;
         cancel(id: string): void;
       }
@@ -131,7 +147,18 @@ export async function runTripMlab(
     if (signal.aborted) response.reason = 'cancelled';
     else if (native)
       response = parseReferenceMessage(
-        policy && native.runWithPolicy
+        policy?.tripId && native.runScheduled
+          ? await native.runScheduled(
+              id,
+              consent,
+              wifiHandle,
+              policy.profile,
+              policy.endAt,
+              policy.groundTest ?? false,
+              policy.tripId,
+              policy.roundIndex ?? 0,
+            )
+          : policy && native.runWithPolicy
           ? await native.runWithPolicy(
               id,
               consent,
@@ -250,13 +277,16 @@ export async function runTripMlab(
   return results;
 }
 
-export async function mlabAdmission(profile: MlabProfile): Promise<{
+export async function mlabAdmission(
+  profile: MlabProfile,
+  window?: { tripId: string; roundIndex: number },
+): Promise<{
   allowed: boolean;
   reason: string;
   ledger?: FrequencyLedger | null;
 }> {
   try {
-    const ledger = await frequencyLedger(profile);
+    const ledger = await frequencyLedger(profile, window);
     return ledger
       ? { allowed: ledger.allowed, reason: ledger.reason, ledger }
       : { allowed: false, reason: 'native_policy_unavailable' };

@@ -120,6 +120,19 @@ def test_previous_v2_policy_and_consent_remain_uploadable(client):
     assert client.put('/api/v2/trips/'+TRIP,headers=auth(),json=old).status_code==200
 
 
+def test_previous_hourly_consent_remains_valid_only_for_historical_policy():
+    import pytest
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    from backend.research.policies import require_consent, PAPER_POLICY, PAPER_SUITES, PREVIOUS_HOURLY_POLICY, PREVIOUS_HOURLY_CONSENT
+    previous = SimpleNamespace(consent_version=PREVIOUS_HOURLY_CONSENT)
+    assert PAPER_SUITES[PREVIOUS_HOURLY_POLICY] == 'paper-core-v2'
+    require_consent(previous, PREVIOUS_HOURLY_POLICY)
+    with pytest.raises(HTTPException) as denied:
+        require_consent(previous, PAPER_POLICY)
+    assert denied.value.status_code == 403
+
+
 def test_usage_visibility_distinguishes_unknown_zero_partial_and_skipped():
     from backend.research.mlab_usage import usage_summary
     assert usage_summary([{'type':'ndt7_download','errorType':'skipped'}])['directionRecords']==0

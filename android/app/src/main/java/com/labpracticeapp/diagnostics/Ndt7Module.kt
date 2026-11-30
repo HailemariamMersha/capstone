@@ -34,11 +34,18 @@ class Ndt7Module(private val context: ReactApplicationContext) : ReactContextBas
         val m = suite.getJSONObject("mlab")
         require(profile in listOf("spread4", "hourly"))
                 val p = m.getJSONObject("profiles").getJSONObject(profile)
-        return MlabLedger.Limits(p.getInt("maxRunsPer24h"), p.getLong("minSpacingMs"), m.getInt("maxDirectionStartsPer24h"), m.getLong("orphanAfterMs"))
+        return MlabLedger.Limits(p.getInt("maxRunsPer24h"), p.getLong("minSpacingMs"), m.getInt("maxDirectionStartsPer24h"), m.getLong("orphanAfterMs"),
+            p.optInt("initialSpacingRounds",p.getInt("everyRounds")),p.optLong("initialMinSpacingMs",p.getLong("minSpacingMs")))
     }
     @ReactMethod fun admission(profile: String, promise: Promise) {
         try { promise.resolve(ledger.check(limits(profile), profile, activeIds = activeIds()).toString()) }
         catch (_: Exception) { promise.resolve(JSONObject().put("allowed", false).put("reason", "STORAGE_OR_POLICY").toString()) }
+    }
+    @ReactMethod fun admissionForWindow(profile: String, tripId: String, roundIndex: Double, promise: Promise) {
+        try {
+            require(roundIndex.isFinite() && roundIndex == roundIndex.toInt().toDouble())
+            promise.resolve(ledger.check(limits(profile),profile,activeIds=activeIds(),window=MlabLedger.Window(tripId,roundIndex.toInt())).toString())
+        } catch (_: Exception) { promise.resolve(JSONObject().put("allowed",false).put("reason","STORAGE_OR_POLICY").toString()) }
     }
     @ReactMethod @Synchronized fun reserveExternal(id: String, promise: Promise) {
         try {
@@ -68,10 +75,15 @@ class Ndt7Module(private val context: ReactApplicationContext) : ReactContextBas
     @ReactMethod @Synchronized fun runWithPolicy(id: String, consent: String, networkHandle: String, profile: String, endAt: Double, groundTest: Boolean, promise: Promise) {
         execute(id, consent, networkHandle, true, profile, endAt.toLong(), promise, groundTest)
     }
+    @ReactMethod @Synchronized fun runScheduled(id: String, consent: String, networkHandle: String, profile: String, endAt: Double, groundTest: Boolean, tripId: String, roundIndex: Double, promise: Promise) {
+        if (!roundIndex.isFinite() || roundIndex != roundIndex.toInt().toDouble()) { promise.reject("POLICY","Invalid round");return }
+        val window = try { MlabLedger.Window(tripId,roundIndex.toInt()) } catch (_: Exception) { promise.reject("POLICY","Invalid trip window");return }
+        execute(id,consent,networkHandle,true,profile,endAt.toLong(),promise,groundTest,window)
+    }
     @ReactMethod @Synchronized fun run(id: String, consent: String, networkHandle: String, uncapped: Boolean, promise: Promise) {
         execute(id, consent, networkHandle, uncapped, suite.getJSONObject("mlab").getString("profile"), System.currentTimeMillis() + 60000, promise)
     }
-    private fun execute(id: String, consent: String, networkHandle: String, uncapped: Boolean, profile: String, endAt: Long, promise: Promise, groundTest: Boolean? = null) {
+    private fun execute(id: String, consent: String, networkHandle: String, uncapped: Boolean, profile: String, endAt: Long, promise: Promise, groundTest: Boolean? = null, window: MlabLedger.Window? = null) {
         if (consent !in listOf("skymeasure-flight-pilot-2026-11-14", suite.getString("consentVersion"))) { promise.reject("CONSENT", "Review M-Lab publication consent first"); return }
         if (profile == "hourly" && consent != suite.getString("consentVersion")) { promise.reject("CONSENT", "Hourly publication consent required"); return }
         if (runId != null || externalRunId != null) { promise.reject("BUSY", "A reference test is running"); return }
@@ -81,7 +93,7 @@ class Ndt7Module(private val context: ReactApplicationContext) : ReactContextBas
             promise.reject("ROUTE", "Selected research route is unavailable"); return
         }
         val policy = try { limits(profile) } catch (_: Exception) { promise.reject("POLICY", "Invalid M-Lab profile"); return }
-        val quota = try { ledger.reserve(id, policy, profile, activeIds = activeIds(), groundTest = groundTest) } catch (_: Exception) { promise.reject("STORAGE", "Cannot reserve M-Lab allowance"); return }
+        val quota = try { ledger.reserve(id, policy, profile, activeIds = activeIds(), groundTest = groundTest, window = window) } catch (_: Exception) { promise.reject("STORAGE", "Cannot reserve M-Lab allowance"); return }
         if (!quota.getBoolean("allowed")) { promise.reject(quota.getString("reason"), "M-Lab opportunity unavailable"); return }
         val watchdogMs = suite.getJSONObject("mlab").getJSONObject("window").getLong("watchdogMs").coerceIn(1000,60000)
         val client = OkHttpClient.Builder()

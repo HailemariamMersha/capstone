@@ -39,7 +39,7 @@ const root = path.resolve(
   '../..',
 );
 const GOOGLE = SUITE.light.icmpHost;
-const VERSION = 'baseline-5';
+const VERSION = 'baseline-6';
 const HELP = `Usage: npm run baseline:run -- [options]
 
   --duration 1h              how long to run (s, m or h)
@@ -111,7 +111,10 @@ export function preflightTargets(settings, suite = SUITE) {
       : [
           ['fixed_control', suite.light.control.host],
           ...suite.traceroute.targets.map(t => [`trace:${t.id}`, t.host]),
-          ...suite.cdn.targets.map(t => [`cdn:${t.id}`, new URL(t.url).hostname]),
+          ...suite.cdn.targets.map(t => [
+            `cdn:${t.id}`,
+            new URL(t.url).hostname,
+          ]),
           ['resolver', `preflight.${suite.resolver.domain}`],
         ]),
   ];
@@ -239,11 +242,25 @@ export async function preflight(settings) {
       problems.push(
         'ndt7-client is not installed: go install github.com/m-lab/ndt7-client-go/cmd/ndt7-client@v0.10.1',
       );
-    const metadata = r.spawnError ? null : await tools.exec('go', ['version', '-m', command], { timeoutMs: 5000 });
-    const observed = /\bmod\s+github\.com\/m-lab\/ndt7-client-go\s+(v\S+)/.exec(metadata?.stdout ?? '')?.[1];
+    const metadata = r.spawnError
+      ? null
+      : await tools.exec('go', ['version', '-m', command], { timeoutMs: 5000 });
+    const observed = /\bmod\s+github\.com\/m-lab\/ndt7-client-go\s+(v\S+)/.exec(
+      metadata?.stdout ?? '',
+    )?.[1];
     versions.ndt7 = observed ?? process.env.NDT7_CLIENT_VERSION ?? 'unrecorded';
-    ndt7Info = { command, versionSource: observed ? 'go_build_metadata' : process.env.NDT7_CLIENT_VERSION ? 'operator_declared' : 'unrecorded' };
-    if (!r.spawnError && versions.ndt7 === 'unrecorded') warnings.push('NDT7 CLI version could not be read; set NDT7_CLIENT_VERSION to the installed version.');
+    ndt7Info = {
+      command,
+      versionSource: observed
+        ? 'go_build_metadata'
+        : process.env.NDT7_CLIENT_VERSION
+        ? 'operator_declared'
+        : 'unrecorded',
+    };
+    if (!r.spawnError && versions.ndt7 === 'unrecorded')
+      warnings.push(
+        'NDT7 CLI version could not be read; set NDT7_CLIENT_VERSION to the installed version.',
+      );
   }
   const targets = {};
   const interfaces = new Set();
@@ -393,7 +410,12 @@ export function createRunner(
       ndt7_download: async () => {
         const quota = settings.mlabLedger
           ? await settings.mlabLedger
-              .reserve(id)
+              .reserve(
+                id,
+                paperJob?.tripId
+                  ? { tripId: paperJob.tripId, roundIndex: paperJob.roundIndex }
+                  : undefined,
+              )
               .catch(() => ({ allowed: false, reason: 'STORAGE' }))
           : { allowed: true };
         if (!quota.allowed)
@@ -585,8 +607,11 @@ async function main() {
     'SKYMEASURE_UDP_IPV4',
   ]);
   const settings = {
-    ndt7Command: values['ndt7-client'] ?? (existsSync(path.join(root, 'build/validation-tools/bin/ndt7-client'))
-      ? path.join(root, 'build/validation-tools/bin/ndt7-client') : 'ndt7-client'),
+    ndt7Command:
+      values['ndt7-client'] ??
+      (existsSync(path.join(root, 'build/validation-tools/bin/ndt7-client'))
+        ? path.join(root, 'build/validation-tools/bin/ndt7-client')
+        : 'ndt7-client'),
     probeUrl: (values['probe-url'] ?? env.SKYMEASURE_PROBE_URL ?? '').replace(
       /\/$/,
       '',
@@ -619,10 +644,19 @@ async function main() {
   console.log('Checking network and tools...');
   const { problems, warnings, environment } = await preflight(settings);
   console.log(
-    `  suite: ${SUITE.suiteVersion}, config ${SUITE.configVersion}; M-Lab ${SUITE.mlab.profile} (${settings.mlab ? 'authorized; count/spacing guarded, no byte cap' : 'not enabled; use --accept-mlab'})`,
+    `  suite: ${SUITE.suiteVersion}, config ${SUITE.configVersion}; M-Lab ${
+      SUITE.mlab.profile
+    } (${
+      settings.mlab
+        ? 'authorized; count/spacing guarded, no byte cap'
+        : 'not enabled; use --accept-mlab'
+    })`,
   );
   console.log(`  bundled suite SHA-256: ${configHash(SUITE)}`);
-  if (settings.mlab) console.log(`  NDT7 CLI: ${environment.versions.ndt7} (${environment.ndt7.versionSource})`);
+  if (settings.mlab)
+    console.log(
+      `  NDT7 CLI: ${environment.versions.ndt7} (${environment.ndt7.versionSource})`,
+    );
   for (const text of warnings) console.log(`  warning: ${text}`);
   for (const text of problems) console.log(`  problem: ${text}`);
   if (problems.length) {
@@ -890,6 +924,7 @@ async function main() {
         uploadPauseMs,
         mlab: settings.mlab,
         suiteConfig: config.suiteConfig,
+        tripId: config.tripId,
         controls: config.controls,
         paired,
         signal: stop.signal,
