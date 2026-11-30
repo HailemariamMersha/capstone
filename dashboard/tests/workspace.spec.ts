@@ -283,6 +283,11 @@ async function signedIn(page: Page, options: Options = {}) {
         },
       });
     }
+    if (p.endsWith('/schedule-windows'))
+      return route.fulfill({
+        contentType: 'text/csv',
+        body: 'windowId,admitted,excludedIcmpBursts\r\nr:0:mlab,true,2\r\n',
+      });
     if (p.endsWith('/export') || p.endsWith('/export-summary'))
       return route.fulfill({
         contentType:
@@ -422,7 +427,7 @@ test('measurement guide stays accessible without trips and supports variable loo
   await page.getByText('M-Lab NDT7 speed test', { exact: true }).click();
   await expect(
     page.getByText(
-      'ndt7-client-android 0.2.2-skymeasure.3 through the Android adapter',
+      'ndt7-client-android 0.2.2-skymeasure.4 through the Android adapter',
       { exact: true },
     ),
   ).toBeVisible();
@@ -554,7 +559,9 @@ test('deep trip links expose network and collector health separately', async ({
     page.getByRole('tab', { name: 'Network results' }),
   ).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: 'Collector health' }).click();
-  await expect(page.getByText('Skipped probe events')).toBeVisible();
+  await expect(
+    page.getByText('Unexpected skipped opportunities'),
+  ).toBeVisible();
   await expect(page.getByText('Live upload retries')).toBeVisible();
   await expect(
     page.getByText('Battery and Android power observations'),
@@ -1005,6 +1012,94 @@ test('paper suite exposes target filters, phase medians and nullable resolver hi
   await provider;
   await page.screenshot({
     path: 'test-results/paper-suite.png',
+    fullPage: true,
+  });
+});
+
+test('versioned suite, separate control summaries and planned windows are inspectable and downloadable', async ({
+  page,
+}) => {
+  await openTrip(page, {
+    detailChanges: {
+      configuration: {
+        configVersion: 2,
+        configHash: 'a'.repeat(64),
+        measurementSuiteVersion: 'paper-core-v2',
+        suiteConfig: { mlab: { profile: 'spread4' } },
+      },
+      summary: {
+        receivedSegments: 4,
+        receivedRecords: 435,
+        expectedRecords: 435,
+        measurements: 4,
+        failures: 0,
+        protocols: [
+          { ...protocol, targetRole: 'primary', medianMs: 25 },
+          { ...protocol, targetRole: 'fixed_control', medianMs: 220 },
+        ],
+      },
+      health: {
+        ...detail().health,
+        plannedExclusions: { icmp_burst: 2, udp_echo: 1, tcp_connect: 2 },
+      },
+      events: [
+        ...detail().events,
+        {
+          id: 'w',
+          kind: 'mlab_window',
+          at: start + 750000,
+          end: start + 840000,
+          reason: 'released',
+        },
+      ],
+    },
+  });
+  await expect(
+    page.getByRole('cell', { name: 'ICMP echo · primary', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('cell', {
+      name: 'ICMP echo · fixed-IP control',
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.getByText('Recorded suite configuration', { exact: true }).click();
+  await expect(
+    page.getByText('SHA-256: ' + 'a'.repeat(64), { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Purple bands are planned M-Lab windows.', { exact: false }),
+  ).toBeVisible();
+  await page.getByRole('tab', { name: 'Collector health' }).click();
+  await expect(
+    page.getByText('Planned light-probe exclusions', { exact: true }),
+  ).toBeVisible();
+  await page.getByText('Download trip', { exact: true }).click();
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Planned windows CSV' }).click();
+  const file = await downloaded;
+  expect(file.suggestedFilename()).toBe(`trip-${id}-schedule-windows.csv`);
+  await page
+    .getByText('Inspect individual probes, segments and raw evidence', {
+      exact: false,
+    })
+    .click();
+  const controlRequest = page.waitForRequest(
+    r =>
+      r.url().includes('/evidence?') &&
+      r.url().includes('targetId=google_fixed_control'),
+  );
+  await page
+    .getByLabel('Evidence target', { exact: true })
+    .selectOption('google_fixed_control');
+  await controlRequest;
+  const skippedRequest = page.waitForRequest(
+    r => r.url().includes('/evidence?') && r.url().includes('outcome=skipped'),
+  );
+  await page.getByLabel('Evidence outcome').selectOption('skipped');
+  await skippedRequest;
+  await page.screenshot({
+    path: 'test-results/configurable-rounds.png',
     fullPage: true,
   });
 });

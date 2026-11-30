@@ -2,13 +2,15 @@
 
 The baseline script runs SkyMeasure's measurements from a computer on the phone's Wi-Fi, using established terminal tools. Comparing its results with the phone's shows whether the app's numbers are plausible.
 
-This page covers what the script does, how to run it, which tools it uses and why, and how its results are compared with the app's. For rollout and deployment checks, see the separate [SkyMeasure validation](https://github.com/HailemariamMersha/capstone/blob/feature/skymeasure-participant-dashboard/docs/skymeasure/validation.md).
+This page covers what the script does, how to run it, which tools it uses and why, and how its results are compared with the app's. For rollout and deployment checks, see the separate [SkyMeasure validation](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/validation.md).
 
 For separate app/Mac JSON files containing the recorded hops, probes, callbacks and command output, see [packaging supervisor evidence](supervisor-evidence.md). Packaging works offline, includes all outcomes and reports shortfalls toward fifteen executions per target; it does not start a new experiment.
 
+**Configurable suite update, 30 November 2026:** the harness uses the same validated suite JSON and round planner as the phone. Minute probes keep primary google.com; a separate once-per-round ICMP/TCP control pins 142.250.190.238 (curl uses --resolve). Comparisons export primary and fixed-control cohorts separately. Facebook traceroute uses ICMP; the other trace targets retain UDP. M-Lab requires explicit --accept-mlab and shares a persistent local rolling ledger across reference runs. Default opportunities are the first and every twenty-fourth round, not every hour. An admitted +12:30–14:00 reservation remains exclusive after early completion; no simulated 25-second upload pause is inserted into new rounds. The Mac does not upload participant records, so it cannot validate the phone's idle upload transport or Android execution.
+
 **Full paired update, 28 November 2026:** runs with `--phone-qualified-at` now default to the **full app measurement suite on the shared connection**. Add `--accept-mlab` to include the consented NDT7 pair. `--paired-suite light` preserves the previous light-only mode. Full paired runs are labelled `paired_full_shared_load`; concurrent traffic is part of the observed conditions. Their comparisons retain both the overlap-excluded subset and a separately labelled shared-load subset.
 
-**Paired ground results, 27 November 2026:** a three-hour macOS reference beside the phone produced 46 conservatively matched UDP rounds, with mean burst median RTTs of 286.5 ms on the phone and 206.1 ms on the Mac. ICMP/TCP destination IPs differed, so they have no eligible agreement pairs. See the [graph, complete results and limitations](https://github.com/HailemariamMersha/capstone/blob/feature/skymeasure-participant-dashboard/docs/skymeasure/paired-validation-2026-11-27.md). This is an initial cross-device comparison; same-device/packet-level accuracy validation remains pending.
+**Paired ground results, 27 November 2026:** a three-hour macOS reference beside the phone produced 46 conservatively matched UDP rounds, with mean burst median RTTs of 286.5 ms on the phone and 206.1 ms on the Mac. ICMP/TCP destination IPs differed, so they have no eligible agreement pairs. See the [graph, complete results and limitations](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/paired-validation-2026-11-27.md). This is an initial cross-device comparison; same-device/packet-level accuracy validation remains pending.
 
 **Paper-suite update, 25 November 2026:** the default harness now imports the shared paper registry and runs five trace targets, five identical-object CDN fetches and resolver discovery. Controlled pairs remain only in explicit historical test policies. See [the exact schedule and HTTP semantics](paper-suite.md).
 
@@ -30,15 +32,13 @@ Times with a plus sign count from when probing begins.
 | Every 60 s | ICMP burst from +1 s, UDP burst from +10 s, TCP connection from +20 s |
 | +1, +3, +5, +7, +9 min of each round | Five traceroute targets, rotated |
 | +30 s of each round | NextDNS resolver discovery |
-| +4, +6, +8, +10, +12 min of each round | Five CDN object fetches, rotated |
-| +1 to +3 min, once | M-Lab NDT7 download and upload, only if requested |
+| +2, +4, +6, +8, +10 min of each round | Five CDN object fetches, rotated |
+| +12:30–14:00 of designated rounds | M-Lab exclusive window, only when requested and admitted by the rolling quota |
 | Controlled pairs | Disabled in new paper-suite runs; retained in historical fixtures |
 | Every 60 s | Public address and provider (ASN) lookup |
-| Every 15 min from launch | Upload gap: the segment closes and probing stops for 22 s |
+| Approximately every 15 min from launch | Close the current local evidence chunk after bounded work; no fixed simulated upload gap |
 
-The table describes the full suite. Full paired mode uses the supplied phone qualification time as its paper-suite anchor, with no artificial thirty-second shift; initial minute-probe offsets begin when the computer's worker actually starts. Its M-Lab target is two minutes after the anchor, or the next available slot if launched later. The phone independently selects its own M-Lab deadline, so exact overlap is not guaranteed. Actual execution intervals are recorded. As in the app, probes run one at a time, late slots are skipped rather than replayed, and heavy tests on the same device are kept 60 s apart.
-
-The 22 s gap is the median of 53 historical upload pauses, not an actual upload. Use `--upload-pause 25s` for a reference run with the current 25 s live-upload allowance; actual phone pauses can be shorter or slip within the boundary grace. The simulator does not claim identical execution times.
+The table describes the current full suite. Full paired mode uses the supplied phone qualification time as its round anchor, without an artificial thirty-second shift. Minute slots and exclusive windows use that same grid; actual execution intervals remain explicit. M-Lab launches 0–15 seconds inside an admitted window, and holds the whole reservation after early completion. Jobs remain serialized, guard checks use actual dispatch time, and late opportunities expire. Historical fixture policies still simulate the earlier 22/25-second pauses; --upload-pause has no effect on the new suite. The computer does not upload participant records and cannot validate the phone's upload implementation.
 
 Probe intervals, tolerances, transfer sizes and timeouts, data allowances and sample counts are imported from the app's source (`src/trips/` and `src/measurements/`), so changes there carry over. The rest is copied: **repeat any change to the loop in `src/trips/runtime.ts` in `scripts/baseline/schedule.mjs`, and any change to ICMP, UDP or traceroute settings in `tools.mjs` or `udp_burst.py`.**
 
@@ -51,7 +51,7 @@ A tool had to be widely used, send the same kind of traffic as the app, run with
 | Measurement | App library | Baseline tool | Why this tool | Why not the alternatives |
 | --- | --- | --- | --- | --- |
 | ICMP echo | `icmpenguin` | `ping` (iputils on Linux) | The standard reference for echo time. Sends the same 64-byte payload and TTL | `fping` and a single `ping -c 10` send on their own timer. The app waits for each reply, then pauses 250 ms, so the script runs one `ping -c 1` per echo |
-| Traceroute | `icmpenguin` | `traceroute` | Matches the configured IPv4 UDP method: destination ports starting at 33434, 20 hops, three probes per hop, 1 s wait, 60-byte IP packets (32-byte probe plus 28-byte IP/UDP headers) | `mtr` is built around repeated rounds, while the app makes one pass |
+| Traceroute | `icmpenguin` | `traceroute` | Matches the configured IPv4 method: ICMP for Facebook, UDP for the other targets; 20 hops, three probes per hop, 1 s wait and a configured 32-byte library probe size | `mtr` is built around repeated rounds, while the app makes one pass |
 | TCP connection | `react-native-tcp-socket` | `curl` | Reports name lookup and connection times separately. Already on most systems | `hping3` needs root. `tcping` tools are less common and vary between versions |
 | CDN object timing | OkHttp through a thin Android adapter | `curl` | Fetches the same 89,501-byte object from the five registered providers, checks its SHA-256, and records DNS/TCP/TLS/first-byte/body/total phases | A generic speed test does not measure the same object or callback scopes |
 | Resolver discovery | OkHttp through the same adapter | `curl` | Uses an independent random hostname under `test.nextdns.io`; preserves unavailable resolver results | A plain resolver query cannot reproduce the service's egress-resolver observation |
@@ -75,10 +75,18 @@ ping -n -c 1 -i 0.1 -s 64 -m 64 -W 2000 google.com           # macOS
 
 # Traceroute (macOS omits -4 and -N 1)
 traceroute -4 -N 1 -n -m 20 -q 3 -w 1 -p 33434 google.com 60
+traceroute -4 -I -N 1 -n -m 20 -q 3 -w 1 facebook.com 60
+
+# Fixed-IP ICMP control (same payload/TTL; run once per round)
+ping -4 -n -c 1 -s 64 -t 64 -W 2 142.250.190.238
 
 # TCP: the connection time is read before TLS begins
 curl -q -4 -sS --noproxy '*' --http1.1 -I -o /dev/null \
   --connect-timeout 10 --max-time 10 -w '%{json}' https://google.com
+
+# Fixed control: preserve the hostname for TLS while pinning the destination
+curl -q -4 -sS --noproxy '*' --http1.1 -I -o /dev/null \
+  --resolve google.com:443:142.250.190.238 --max-time 10 -w '%{json}' https://google.com
 
 # One CDN example; the harness repeats this for the five registered URLs.
 curl -q --ipv4 --http1.1 --noproxy '*' --silent --show-error \
@@ -105,19 +113,19 @@ On macOS, `ping` adds its 1 s send interval to the wait, so a lost echo took 3 s
 
 ## Running it
 
-You need Node 22.13 or later and Python 3. No npm install is required.
+You need Node 22.13 or later, Python 3 and the root npm dependencies (npm ci). The shared configuration/hash/planner imports use those pinned dependencies.
 
 1. Install the tools.
    - **Linux:** `sudo apt install iputils-ping traceroute curl python3`
    - **macOS:** nothing to install.
    - **M-Lab, optional:** `go install github.com/m-lab/ndt7-client-go/cmd/ndt7-client@v0.10.1`, with `~/go/bin` on your `PATH`. Set `NDT7_CLIENT_VERSION=v0.10.1` so the version is recorded.
 2. Put `SKYMEASURE_PROBE_URL` and `SKYMEASURE_UDP_IPV4` in `.env.skymeasure.local`. Other keys in that file are ignored.
-3. Join the phone's Wi-Fi and **turn off any VPN**. The script refuses to start if a VPN carries any target, as the app does.
+3. Join the phone's Wi-Fi and **turn off any VPN**. The Mac reference refuses tunnel routes; the phone separately permits a verified VPN-over-Wi-Fi route and still requires an allowed ASN. Do not compare these routes as equivalent without verifying their egress and destinations.
 4. Check, then run:
 
 ```sh
 npm run baseline:run -- --check           # checks only
-npm run baseline:run -- --duration 20m --upload-pause 25s  # full suite, phone stopped
+npm run baseline:run -- --duration 20m  # full suite, phone stopped
 npm run baseline:run -- --help            # all options
 npm run baseline:test                     # automated tests
 npm run baseline:lint                     # Node ESM lint checks (npm dependencies required)
@@ -130,7 +138,7 @@ Ctrl+C stops and saves.
 Start the trip on the phone and note the time it begins collecting. Within two minutes, run:
 
 ```sh
-npm run baseline:run -- --duration 1h --upload-pause 25s \
+npm run baseline:run -- --duration 1h \
   --phone-qualified-at 2026-11-28T14:03:20+04:00 \
   --paired-suite full --accept-mlab
 ```
@@ -277,7 +285,7 @@ Loss shows the 95% interval in brackets. All 18 ICMP and 18 UDP bursts succeeded
 
 ### Against the phone's 21 November trips
 
-The phone figures come from the saved exports of the two trips in the [21 November report](https://github.com/HailemariamMersha/capstone/blob/feature/skymeasure-participant-dashboard/docs/skymeasure/collector-validation-2026-11-21.md). The public address and provider match, but **the runs are two days apart and reached different Google addresses**, so this is context rather than a comparison of accuracy.
+The phone figures come from the saved exports of the two trips in the [21 November report](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/collector-validation-2026-11-21.md). The public address and provider match, but **the runs are two days apart and reached different Google addresses**, so this is context rather than a comparison of accuracy.
 
 | | Baseline, run 1 / run 2 | Phone, 10 min | Phone, 11.3 h overnight |
 | --- | --- | --- | --- |
@@ -304,7 +312,7 @@ The phone figures come from the saved exports of the two trips in the [21 Novemb
 - **Where beyond the router packets are lost, or why.** The router probe ran about 20 s after the Google burst each minute, not at the same instant. The router's replies reached 93 ms, so the local network adds some delay even without loss.
 - **Whether the phone saw the same loss.** Its lower loss was on other days. Only a run beside the phone can tell whether the two devices differ.
 - **Why transfers are slow.** One possibility is that long delay and packet loss limit a single TCP connection. Server load was not measured, and two pairs are too few to conclude.
-- **Why the path takes 200 ms or more.** The [location clues](https://github.com/HailemariamMersha/capstone/blob/feature/skymeasure-participant-dashboard/docs/skymeasure/lab-migration.md#location-update--23-november-2026) suggest Ashburn but do not confirm the facility. If that inference is correct, approximately 11,300 km to Dubai implies a straight-fibre lower bound near 113 ms RTT. Actual cable routing, queueing and server processing were not isolated; these observations cannot partition the measured delay into those components.
+- **Why the path takes 200 ms or more.** The [location clues](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/lab-migration.md#location-update--23-november-2026) suggest Ashburn but do not confirm the facility. If that inference is correct, approximately 11,300 km to Dubai implies a straight-fibre lower bound near 113 ms RTT. Actual cable routing, queueing and server processing were not isolated; these observations cannot partition the measured delay into those components.
 
 ## What has been tested
 
@@ -318,7 +326,7 @@ The phone figures come from the saved exports of the two trips in the [21 Novemb
 | 17-minute run with local copies of the servers | Completed, with one transfer pair and one 22.0 s gap |
 | Export format | `measurements:analyze` found no errors in the segments of the local run or either live run |
 | Non-overlapping phone exports, 23 November | Reports produced; each warned that the runs did not overlap and reached different Google addresses |
-| Paired phone/macOS ground comparison, 27 November | Three-hour reference; 46 conservative UDP pairs, phone mean burst median RTT +80.4 ms above Mac. No eligible ICMP/TCP pairs because destination IPs differed. [Report and graph](https://github.com/HailemariamMersha/capstone/blob/feature/skymeasure-participant-dashboard/docs/skymeasure/paired-validation-2026-11-27.md) |
+| Paired phone/macOS ground comparison, 27 November | Three-hour reference; 46 conservative UDP pairs, phone mean burst median RTT +80.4 ms above Mac. No eligible ICMP/TCP pairs because destination IPs differed. [Report and graph](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/paired-validation-2026-11-27.md) |
 | VPN check | Correctly refused to start |
 | Two 20-minute live runs on macOS over Wi-Fi | Completed; every measurement type except M-Lab ran. The second included the router probe |
 | Linux | **Not tested.** Output parsing was checked only against sample text written for the tests |

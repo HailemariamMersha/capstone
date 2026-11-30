@@ -5,7 +5,7 @@ The current dashboard is organized around **Trips**. Open a trip, review
 measurement rounds, individual samples or events. Each table loads one server
 page, supports test/outcome filters, column selection and contextual definitions.
 
-See the [trip workspace guide](https://github.com/HailemariamMersha/capstone/blob/feature/skymeasure-participant-dashboard/docs/skymeasure/trip-workspace.md) for filters, timeline
+See the [trip workspace guide](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/trip-workspace.md) for filters, timeline
 interpretation, route limitations, exports and loading behavior. See the
 [measurement dictionary](/measurements/columns.md) for complete definitions and
 the [combined CSV guide](/measurement-guide.md) for parent/sample row granularity.

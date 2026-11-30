@@ -157,7 +157,7 @@ export function variableDefinition(group: string, key: string): Definition {
       source: definition.source,
       calculation:
         group === 'Measurements'
-          ? 'success=true → success; false with cancelled/interrupted → interrupted; other false → failure; absent → unavailable. A burst may succeed with individual timeouts. Unsent/cancelled probes are not packet loss.'
+          ? 'errorType=skipped → skipped opportunity; success=true → success; false with cancelled/interrupted → interrupted; other false → failure; absent → unavailable. A burst may succeed with individual timeouts. Unsent/cancelled probes are not packet loss.'
           : 'Explicit timeout → timeout; another error → error; ambiguous traceroute response label or finite nonnegative RTT → response; otherwise unavailable. Response does not prove the destination was reached.',
       blank:
         'Missing evidence is labelled unavailable; it is not success or zero loss.',
@@ -186,6 +186,36 @@ export function variableDefinition(group: string, key: string): Definition {
   return definition;
 }
 export const measurementFields: Field[] = [
+  [
+    'targetRole',
+    'Target role',
+    'Primary hostname and fixed-IP control series remain separate.',
+  ],
+  [
+    'measurementUuid',
+    'M-Lab measurement UUID',
+    'Server direction identifier, not a local measurement ID.',
+  ],
+  [
+    'observedPartialMbps',
+    'Partial observed rate (Mbps)',
+    'Incomplete direction client rate; not a completed speed result.',
+  ],
+  [
+    'observedPartialSource',
+    'Partial rate source',
+    'Client-side counter scope for the incomplete observed rate.',
+  ],
+  [
+    'observedPartialElapsedSeconds',
+    'Partial rate elapsed (s)',
+    'Client elapsed denominator for the separate partial rate.',
+  ],
+  [
+    'cacheStatus',
+    'Cache status',
+    'Conservative HIT/MISS/UNKNOWN derived from preserved headers.',
+  ],
   ['type', 'Measurement type', 'Which test ran.'],
   [
     'value',

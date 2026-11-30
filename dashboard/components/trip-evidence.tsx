@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { PAPER_REGISTRY } from '../../src/measurements/paperSuite';
+import { SUITE } from '../../src/config/suite';
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { api, download } from '@/lib/client';
@@ -10,6 +11,12 @@ import { label, when, number } from '@/lib/trip-types';
 import { variableDefinition } from '@/lib/variable-reference';
 type Row = Record<string, any>;
 const paperLabels: Record<string, string> = {
+  targetRole: 'Target role',
+  measurementUuid: 'M-Lab measurement UUID',
+  observedPartialMbps: 'Partial observed rate (Mbps)',
+  observedPartialSource: 'Partial rate source',
+  observedPartialElapsedSeconds: 'Partial elapsed (s)',
+  cacheStatus: 'Cache status',
   targetId: 'Target ID',
   resolvedAddress: 'Resolved IPv4',
   roundId: 'Round ID',
@@ -75,7 +82,10 @@ function column(
         ? row.details?.summary?.replies
         : key === 'port'
         ? row.details?.targetPort ?? row.raw?.request?.port
-        : row[key] ?? row.paper?.[key],
+        : row[key] ??
+          row.paper?.[key] ??
+          row.reference?.[key] ??
+          (key === 'cacheStatus' ? row.paper?.cache?.status : undefined),
     header: title,
     meta: {
       description: `${description} Units: ${definition.units}. ${definition.calculation} Missing: ${definition.blank}`,
@@ -217,6 +227,12 @@ export function TripEvidence({
           ),
           ...[
             'targetId',
+            'targetRole',
+            'measurementUuid',
+            'observedPartialMbps',
+            'observedPartialSource',
+            'observedPartialElapsedSeconds',
+            'cacheStatus',
             'resolvedAddress',
             'roundId',
             'provider',
@@ -398,6 +414,10 @@ export function TripEvidence({
             onChange={change(setTargetId)}
           >
             <option value="">All targets</option>
+            <option value="google_primary">Primary hostname</option>
+            <option value={SUITE.light.control.id}>
+              Fixed-IP ICMP / TCP control
+            </option>
             {PAPER_REGISTRY.traces.map(t => (
               <option key={t.id} value={t.id}>
                 {t.host} ({t.mode})
@@ -440,6 +460,7 @@ export function TripEvidence({
             <option value="failure">Failure</option>
             <option value="interrupted">Interrupted</option>
             <option value="timeout">Timeout</option>
+            <option value="skipped">Skipped before dispatch</option>
           </select>
         </label>
       </div>

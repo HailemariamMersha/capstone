@@ -189,7 +189,7 @@ export function MeasurementGuide() {
                 <a
                   key={path}
                   className="block underline break-all"
-                  href={`https://github.com/HailemariamMersha/capstone/blob/feature/skymeasure-participant-dashboard/${path}`}
+                  href={`https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/${path}`}
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -241,7 +241,7 @@ no valid consecutive pair => successiveDifferenceMs is null`}</code>
         </p>
         <a
           className="text-xs underline"
-          href="https://github.com/HailemariamMersha/capstone/blob/feature/skymeasure-participant-dashboard/src/measurements/statistics.ts"
+          href="https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/src/measurements/statistics.ts"
           target="_blank"
           rel="noreferrer"
         >

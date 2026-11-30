@@ -30,6 +30,8 @@ export type TripSummary = {
 type ProtocolSummary = {
   timingExcluded?: number;
   type: string;
+  targetRole?: string | null;
+  skipped?: number;
   attempts: number;
   successful: number;
   failed: number;
@@ -51,6 +53,7 @@ function elapsed(start: number, end: number | null) {
 }
 function outcome(m: ProtocolSummary, noun: string) {
   const parts = [`${count(m.successful)}/${count(m.attempts)} ${noun}`];
+  if (m.skipped) parts.push(`${count(m.skipped)} opportunities skipped`);
   if (m.timeouts) parts.push(`${count(m.timeouts)} timed out`);
   if (m.capped) parts.push(`${count(m.capped)} capped / partial`);
   if (m.interrupted) parts.push(`${count(m.interrupted)} interrupted`);
@@ -66,6 +69,10 @@ function outcome(m: ProtocolSummary, noun: string) {
   return parts.join('; ');
 }
 function results(m: ProtocolSummary | undefined) {
+  if (m?.skipped && !m.attempts)
+    return `${count(
+      m.skipped,
+    )} scheduled opportunities skipped before dispatch; no speed result.`;
   if (!m?.attempts) return 'Not collected in received segments';
   if (
     m.type === 'icmp_burst' ||
@@ -110,7 +117,15 @@ export function TripMeasurementSummary({
         Measurement summary unavailable. Open a segment to inspect its evidence.
       </p>
     );
-  const byType = new Map(summary.protocols.map(m => [m.type, m]));
+  const byType = new Map(
+    summary.protocols
+      .filter(m => m.targetRole !== 'fixed_control')
+      .map(m => [m.type, m]),
+  );
+  for (const m of summary.protocols.filter(
+    m => m.targetRole === 'fixed_control',
+  ))
+    byType.set(`${m.type}:fixed_control`, m);
   const rows: [string, string][] = [
     ['ICMP', 'icmp_burst'],
     ...(byType.has('icmp_rtt')
@@ -134,10 +149,17 @@ export function TripMeasurementSummary({
     ['M-Lab download', 'ndt7_download'],
     ['M-Lab upload', 'ndt7_upload'],
   ];
+  for (const m of summary.protocols.filter(
+    m => m.targetRole === 'fixed_control',
+  ))
+    rows.push([
+      `${m.type === 'tcp_connect' ? 'TCP' : 'ICMP'} fixed-IP control`,
+      `${m.type}:fixed_control`,
+    ]);
   const known = new Set(rows.map(([, type]) => type));
   rows.push(
     ...summary.protocols
-      .filter(m => !known.has(m.type))
+      .filter(m => m.targetRole !== 'fixed_control' && !known.has(m.type))
       .map(m => [m.type.replaceAll('_', ' '), m.type] as [string, string]),
   );
   return (

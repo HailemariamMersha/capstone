@@ -1,3 +1,4 @@
+import { SUITE } from '../../src/config/suite';
 /** Source-linked explanations of the current Android collector, not executable examples. */
 export interface MeasurementMethod {
   name: string;
@@ -18,8 +19,14 @@ export const measurementMethods: MeasurementMethod[] = [
     name: 'CDN object fetch',
     library:
       'OkHttp 4.12.0 EventListener through the selected-Wi-Fi Android adapter',
-    schedule:
-      'Five providers at +4, +6, +8, +10, +12 minutes of each 15-minute round; order rotates. Skip expired slots instead of catching up.',
+    schedule: `CDN providers at ${SUITE.cdn.targets
+      .map(
+        (_t, i) =>
+          '+' + (SUITE.cdn.firstOffsetMs + i * SUITE.cdn.spacingMs) / 60000,
+      )
+      .join(', ')} minutes of each ${
+      SUITE.round.intervalMs / 60000
+    }-minute round; order rotates. Skip expired slots instead of catching up.`,
     how: 'Fetch identical jQuery 3.6.0 (89,501 bytes) from Google, Cloudflare, Microsoft, jsDelivr and jQuery. Fresh HTTP/1.1 connection; Android resolver and TLS caches are not flushed. No request no-cache or cache-busting query; the CDN edge may serve cached content.',
     request:
       'GET the versioned HTTPS URL; Accept-Encoding: identity. No cookies, application cache, proxy, redirects or retries. 90-second total deadline; 512 KiB body ceiling. No body content is retained.',
@@ -71,10 +78,10 @@ OkHttpClient.Builder().socketFactory(selectedNetwork.socketFactory)
     name: 'ICMP echo',
     library: 'icmpenguin 1.0.0-rc.3 through the Android adapter',
     schedule:
-      'Ten probes per burst, scheduled every minute after qualification.',
+      'Ten probes per burst, scheduled every minute after qualification; planned exclusions apply only to admitted M-Lab windows. Fixed-IP control uses the same burst once per round.',
     how: 'TypeScript calls the Android library adapter once per probe. The library sends ICMP echo; this is not an HTTP request. The app verifies the returned echo type/code, sequence and the 64-byte payload before accepting RTT.',
     request:
-      'Current target: google.com. Outgoing TTL 64; library probe size 72 bytes = 8-byte ICMP header + 64-byte application pattern. The burst waits for each result, then pauses 250 ms before the next probe; it is not ten probes sent at once. Each burst probe uses at most a 2,000 ms timeout.',
+      'Primary target: google.com. Separate once-per-round control: 142.250.190.238. Outgoing TTL 64; library probe size 72 bytes = 8-byte ICMP header + 64-byte application pattern. The burst waits for each result, then pauses 250 ms before the next probe; it is not ten probes sent at once. Each burst probe uses at most a 2,000 ms timeout.',
     appCall: `// TypeScript, one probe in the ten-probe burst:
 adapter.ping(attempt.id, host, Math.min(timeoutMs, 10000), payload);
 // The burst supplies timeoutMs <= 2000 and a 64-character CPSPKT1 pattern.
@@ -105,10 +112,11 @@ Pinger(host = host, ttl = 64, timeout = timeoutMs,
   {
     name: 'TCP connection',
     library: 'react-native-tcp-socket 6.4.3',
-    schedule: 'One connection attempt every minute.',
+    schedule:
+      'One primary connection per minute; separate fixed-IP control at +11 minutes per round, outside admitted M-Lab windows.',
     how: 'Open a TCP socket and stop timing when its connected callback runs. Close the socket immediately afterward. No HTTP request or TLS handshake is performed by this measurement, even when the destination port is 443.',
     request:
-      'Current target configuration: https://google.com, interpreted as host google.com and TCP port 443. The scheme supplies the default port; it does not make this a TLS test.',
+      'Current target configuration: https://google.com, interpreted as host google.com and TCP port 443. The fixed-IP control connects directly to 142.250.190.238:443. The scheme supplies the default port; it does not make this a TLS test.',
     appCall: `const url = new URL(serverUrl);
 const host = url.hostname;
 const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
@@ -161,13 +169,13 @@ replies.set(sequence, performance.now() - info.at);`,
     library: 'icmpenguin 1.0.0-rc.3 through the Android adapter',
     schedule:
       'Five staggered targets per qualification-anchored fifteen-minute round; target order rotates each round. Twenty-hop limit.',
-    how: 'The library sends UDP probes with increasing TTL/hop limits, starting at destination port 33434 and increasing ports. The adapter returns each library result. TypeScript determines the reached hop from its qualified terminal-result rules.',
+    how: 'The library sends increasing-TTL probes. This suite uses ICMP for facebook.com and UDP for the other four targets; UDP uses destination ports starting at 33434. The adapter returns each library result. TypeScript determines the reached hop from its qualified terminal-result rules.',
     request:
-      'Targets: 142.250.190.238 (literal control), google.com, facebook.com, 1.1.1.1 and 8.8.8.8. Hostnames resolve once on the selected Wi-Fi and the IPv4 is pinned for that trace. Up to three probes per hop, sequential concurrency 1, 32-byte library probe size, 1,000 ms per-probe timeout and a 45-second adapter deadline. Partial hops remain saved.',
+      'Targets: 142.250.190.238 (literal control), google.com, facebook.com (ICMP), 1.1.1.1 and 8.8.8.8. Hostnames resolve once on the selected Wi-Fi and the IPv4 is pinned for that trace. Up to three probes per hop, sequential concurrency 1, 32-byte library probe size, 1,000 ms per-probe timeout and a 45-second adapter deadline. Partial hops remain saved.',
     appCall: `// TypeScript:
-adapter.trace(attempt.id, host, maxHops, TRACE_PROBES_PER_HOP);
+adapter.traceWithOptions(attempt.id, host, maxHops, probesPerHop, protocol, timeoutMs, deadlineMs, probeBytes);
 // Kotlin, inside withTimeout(45_000L):
-Tracer(host = host, probeType = ProbeType.UDP,
+Tracer(host = host, probeType = if (protocol == "icmp") ProbeType.ICMP else ProbeType.UDP,
     traceStrategy = TraceStrategy.Stepped(
         maxHops = maxHops, probesPerHop = probesPerHop, concurrency = 1),
     portStrategy = PortStrategy.Sequential(start = 33434),
@@ -294,16 +302,16 @@ const Mbps = config.uploadBytes * 8 / (durationMs * 1000);`,
   {
     name: 'M-Lab NDT7 speed test',
     library:
-      'ndt7-client-android 0.2.2-skymeasure.3 through the Android adapter',
+      'ndt7-client-android 0.2.2-skymeasure.4 through the Android adapter',
     schedule:
-      'One automatic pair per qualified trip, subject to the saved policy and four-attempts-per-24-hour native frequency guard.',
+      'Conditional exclusive window at +12:30–14:00 in designated rounds. Default spread4: first round, then every twenty-fourth round, up to four pair reservations per rolling day and at least 355 minutes apart. Hourly requires explicit coordination/configuration and renewed consent.',
     how: 'Discover an M-Lab server, then run the library download and upload tests over secure WebSockets. These are time-based bulk transfers, normally about ten seconds per direction, rather than requests for a fixed five-megabyte file.',
     request:
-      'GET https://locate.measurementlab.net/v2/nearest/ndt/ndt7?client_name=skymeasure-android&client_version=0.2.2-skymeasure.3\nThen use the returned signed WSS URLs for /ndt/v7/download and /ndt/v7/upload on the selected M-Lab host. Signed URL credentials are not shown here.',
+      'GET https://locate.measurementlab.net/v2/nearest/ndt/ndt7?client_name=skymeasure-android&client_version=0.2.2-skymeasure.4\nThen use the returned signed WSS URLs for /ndt/v7/download and /ndt/v7/upload on the selected M-Lab host. Signed URL credentials are not shown here.',
     appCall: `// TypeScript:
-await NativeModules.CapstoneNdt7.run(id, consentVersion, wifiHandle, uncapped);
+await NativeModules.CapstoneNdt7.runWithPolicy(id, consentVersion, wifiHandle, profile, windowEndMinusCleanup);
 // Android adapter, using a client bound to the selected Wi-Fi:
-val test = object : NDTTest(client, if (uncapped) null else 90L * 1024 * 1024) {
+val test = object : NDTTest(client, null, sharedPairBudget) {
     // Retain client progress, server measurements and completion callbacks.
 }
 test.startTest(NDTTest.TestType.DOWNLOAD_AND_UPLOAD);`,
@@ -312,9 +320,9 @@ test.startTest(NDTTest.TestType.DOWNLOAD_AND_UPLOAD);`,
     calculation:
       'download Mbps = clientBytes × 8 / clientSeconds / 1,000,000; upload Mbps = serverBytes × 8 / serverSeconds / 1,000,000. The saved reference.elapsedSeconds is the selected denominator, and reference.source identifies client/server. Report value only for a complete, opened, cleanly closed test with valid counters.',
     evidence:
-      'reference.clientBytes, reference.serverBytes, reference.elapsedSeconds, reference.source, reference.serverCounterSource, stopReason, value and bounded raw client/server callbacks. transferredBytes is the last client counter and can differ from the upload speed numerator.',
+      'reference.clientBytes, reference.serverBytes, reference.elapsedSeconds, reference.source, reference.serverCounterSource, stopReason, measurementUuid, value, separate observedPartialMbps/source/elapsed fields and bounded raw client/server callbacks. transferredBytes is the last client counter and can differ from the upload speed numerator.',
     limits:
-      'Uses a different destination from controlled lab tests. Public IP and results are published under the M-Lab consent disclosure. Incomplete/cancelled/capped runs have null completed speed. Historical builds had byte thresholds; the current private pilot has no M-Lab byte cutoff, while watchdog and frequency controls remain.',
+      'Uses a different destination from controlled lab tests. Public IP and results are published under the M-Lab consent disclosure. Incomplete/cancelled/capped runs have null completed speed. New runs share 2,500,000,000 application-accounted bytes across both directions and all trips in a rolling day. Received download messages and conservatively queued uploads count; cancellation can overshoot. Partial observed client rates remain separate. Local quotas do not prevent shared-public-IP M-Lab rate limiting.',
     sources: [
       'src/reference/tripMlab.ts',
       'src/reference/session.ts',

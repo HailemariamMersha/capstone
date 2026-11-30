@@ -31,6 +31,7 @@ const colors: Record<string, string> = {
   icmp_burst: '#007f79',
   icmp_rtt: '#007f79',
   udp_echo: '#3862a1',
+  tcp_connect: '#9365ad',
   download: '#007f79',
   upload: '#9365ad',
   ndt7_download: '#d47a17',
@@ -57,7 +58,13 @@ export function TripTimeline({
     e => (e.end ?? e.at) >= domain[0] && e.at <= domain[1],
   );
   const blocks = events.filter(e =>
-    ['collector_gap', 'upload_pause', 'unreceived'].includes(e.kind),
+    [
+      'collector_gap',
+      'upload_pause',
+      'upload_step',
+      'unreceived',
+      'mlab_window',
+    ].includes(e.kind),
   );
   const time = (n: number) =>
     new Date(n).toLocaleTimeString(undefined, {
@@ -68,7 +75,7 @@ export function TripTimeline({
     });
   const rtt =
     timeline?.series.filter(s =>
-      ['icmp_burst', 'icmp_rtt', 'udp_echo'].includes(s.type),
+      ['icmp_burst', 'icmp_rtt', 'udp_echo', 'tcp_connect'].includes(s.type),
     ) ?? [];
   const cdns = timeline?.series.filter(s => s.type === 'cdn_fetch') ?? [];
   const rates =
@@ -84,7 +91,7 @@ export function TripTimeline({
           p.failures ||
           (p.outcome == null &&
             p.success === false &&
-            !['cancelled', 'interrupted'].includes(p.error ?? '')),
+            !['cancelled', 'interrupted', 'skipped'].includes(p.error ?? '')),
       ) ?? [];
   function lane(name: string, series: typeof rtt, unit: string) {
     return (
@@ -159,7 +166,9 @@ export function TripTimeline({
                       x1={Math.max(domain[0], e.at)}
                       x2={Math.min(domain[1], e.end ?? e.at)}
                       fill={
-                        e.kind === 'collector_gap'
+                        e.kind === 'mlab_window'
+                          ? '#b8b2ed'
+                          : e.kind === 'collector_gap'
                           ? '#f7b6ab'
                           : e.kind === 'unreceived'
                           ? '#cbd5e1'
@@ -197,7 +206,7 @@ export function TripTimeline({
               {series.some(s => s.type === 'cdn_fetch')
                 ? 'Each point is one complete, hash-validated object fetch. Providers stay separate; completion time is not capacity. Hover for phase timings; header arrival is cumulative.'
                 : unit === 'ms'
-                ? 'Each point is a recorded burst median. ICMP and UDP may use different destinations.'
+                ? 'ICMP/UDP points are burst medians; TCP points are connection durations. Destinations and timing scopes differ. Primary and fixed-IP control series remain separate.'
                 : 'Controlled fixed-size transfers and M-Lab benchmarks use different methods and endpoints.'}{' '}
               Points are not connected across missing observations.
             </p>
@@ -237,6 +246,13 @@ export function TripTimeline({
           Evidence.
         </p>
       )}
+      {blocks.some(e => e.kind === 'mlab_window') && (
+        <p className="text-xs text-violet-800">
+          Purple bands are planned M-Lab windows. Light-probe opportunities
+          excluded by the round plan are not packet loss or unexplained gaps. A
+          collector gap can still overlap a window.
+        </p>
+      )}
       {!healthOnly && (
         <>
           {lane('Latency', rtt, 'ms')}
@@ -247,9 +263,10 @@ export function TripTimeline({
       <section className="panel p-5">
         <h3 className="font-semibold">Collection events</h3>
         <p className="muted text-xs mt-1">
-          Teal: provider state · yellow: upload pause · red: recorded gap or
-          failed attempt · gray: unreceived evidence · dotted: segment boundary.
-          A gap does not prove the phone slept.
+          Teal: provider state · yellow: upload work · purple: planned M-Lab
+          window · red: recorded gap or failed attempt · gray: unreceived
+          evidence · dotted: segment boundary. A gap does not prove the phone
+          slept.
         </p>
         <div
           className="relative h-24 my-5 bg-slate-50 rounded-lg border border-slate-200"
@@ -283,11 +300,13 @@ export function TripTimeline({
                       100,
                   )}%`,
                   background:
-                    e.kind === 'collector_gap'
+                    e.kind === 'mlab_window'
+                      ? '#9186cd'
+                      : e.kind === 'collector_gap'
                       ? '#c75642'
                       : e.kind === 'unreceived'
                       ? '#94a3b8'
-                      : e.kind === 'upload_pause'
+                      : ['upload_pause', 'upload_step'].includes(e.kind)
                       ? '#d8a123'
                       : '#087f79',
                 }}

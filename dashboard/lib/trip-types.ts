@@ -36,6 +36,16 @@ export type TripEvent = {
   durationMs?: number;
 };
 export type TripDetail = TripRow & {
+  configuration?: {
+    configVersion?: number | null;
+    configHash?: string | null;
+    policyVersion?: string | null;
+    measurementSuiteVersion?: string | null;
+    suiteConfig?: {
+      mlab?: { profile?: string };
+      [key: string]: unknown;
+    } | null;
+  };
   computedAt: number;
   dataRevision: number;
   summary: import('@/components/trip-measurement-summary').TripSummary;
@@ -55,6 +65,8 @@ export type TripDetail = TripRow & {
     gapMs: number;
     uploadRetries: number;
     skippedProbes: number;
+    plannedExclusions?: Record<string, number>;
+    windows?: Record<string, unknown>[];
     timingExcluded: number;
     powerObservations: {
       at: number;
@@ -66,7 +78,7 @@ export type TripDetail = TripRow & {
   };
 };
 export type Point = {
-  outcome?: 'success' | 'failure' | 'interrupted' | 'unavailable';
+  outcome?: 'success' | 'failure' | 'interrupted' | 'unavailable' | 'skipped';
   interruptions?: number;
   id: string;
   at: number;

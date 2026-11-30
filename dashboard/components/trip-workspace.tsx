@@ -608,8 +608,15 @@ function NetworkSummary({ trip }: { trip: TripDetail }) {
         </thead>
         <tbody>
           {trip.summary.protocols.map(p => (
-            <tr key={p.type}>
-              <td className="font-medium">{label(p.type)}</td>
+            <tr key={`${p.type}:${p.targetRole ?? ''}`}>
+              <td className="font-medium">
+                {label(p.type)}
+                {p.targetRole === 'fixed_control'
+                  ? ' · fixed-IP control'
+                  : p.targetRole === 'primary'
+                  ? ' · primary'
+                  : ''}
+              </td>
               <td>
                 {p.successful}/{p.attempts}
               </td>
@@ -626,6 +633,9 @@ function NetworkSummary({ trip }: { trip: TripDetail }) {
                   p.timeouts ? `${p.timeouts} timed out` : '',
                   p.capped ? `${p.capped} partial` : '',
                   p.interrupted ? `${p.interrupted} interrupted` : '',
+                  p.skipped
+                    ? `${p.skipped} opportunities skipped before dispatch`
+                    : '',
                   p.incompleteBursts
                     ? `${p.incompleteBursts} incomplete bursts`
                     : '',
@@ -720,7 +730,7 @@ function TripPage({ id }: { id: string }) {
             Download trip
           </summary>
           <div className="absolute right-0 z-20 panel shadow-lg p-3 w-64 space-y-2">
-            {['json', 'csv'].map(format => (
+            {['json', 'csv', 'windows'].map(format => (
               <Button
                 className="w-full"
                 variant="ghost"
@@ -730,8 +740,12 @@ function TripPage({ id }: { id: string }) {
                   setExporting(format);
                   try {
                     await download(
-                      `/research/trips/${id}/export?format=${format}`,
-                      `trip-${id}.${format}`,
+                      format === 'windows'
+                        ? `/research/trips/${id}/schedule-windows`
+                        : `/research/trips/${id}/export?format=${format}`,
+                      format === 'windows'
+                        ? `trip-${id}-schedule-windows.csv`
+                        : `trip-${id}.${format}`,
                     );
                   } catch (e) {
                     setError((e as Error).message);
@@ -742,6 +756,8 @@ function TripPage({ id }: { id: string }) {
               >
                 {format === 'json'
                   ? 'Complete original JSON'
+                  : format === 'windows'
+                  ? 'Planned windows CSV'
                   : 'Combined measurements / samples CSV'}
               </Button>
             ))}
@@ -772,6 +788,34 @@ function TripPage({ id }: { id: string }) {
         </Message>
       )}
       <HealthHeader trip={t} />
+      <details className="panel p-5">
+        <summary className="font-semibold cursor-pointer">
+          Recorded suite configuration
+        </summary>
+        <p className="text-sm muted mt-3">
+          Suite{' '}
+          {t.configuration?.measurementSuiteVersion ??
+            'Historical / unavailable'}{' '}
+          · configuration {t.configuration?.configVersion ?? 'unavailable'} ·
+          M-Lab{' '}
+          {t.configuration?.suiteConfig?.mlab?.profile ?? 'historical policy'}
+        </p>
+        <p className="text-xs mt-2 break-all">
+          SHA-256:{' '}
+          {t.configuration?.configHash ??
+            'Not recorded in this historical trip'}
+        </p>
+        <p className="text-xs muted mt-2">
+          This is the frozen collection configuration, not the current app
+          defaults. Planned M-Lab windows and quota decisions appear in
+          Collector health and the windows CSV.
+        </p>
+        {t.configuration?.suiteConfig && (
+          <pre className="mt-3 p-3 bg-slate-50 rounded-xl overflow-auto max-h-80 text-xs">
+            {JSON.stringify(t.configuration.suiteConfig, null, 2)}
+          </pre>
+        )}
+      </details>
       <RouteMap from={t.flight.departure} to={t.flight.arrival} />
       <div
         role="tablist"
@@ -812,7 +856,14 @@ function TripPage({ id }: { id: string }) {
         <>
           <div className="grid sm:grid-cols-3 gap-4">
             {[
-              ['Skipped probe events', t.health.skippedProbes],
+              ['Unexpected skipped opportunities', t.health.skippedProbes],
+              [
+                'Planned light-probe exclusions',
+                Object.values(t.health.plannedExclusions ?? {}).reduce(
+                  (a, b) => a + b,
+                  0,
+                ),
+              ],
               ['Live upload retries', t.health.uploadRetries],
               ['Timing-excluded rounds', t.health.timingExcluded],
             ].map(([title, count]) => (
