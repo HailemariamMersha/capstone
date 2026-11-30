@@ -1,5 +1,16 @@
 # SkyMeasure implementation and validation history
 
+## 30 November: hourly M-Lab, target evidence and protocol bundles
+
+Pilot 1.4.1 removes application M-Lab byte caps across Android, WebView and the
+terminal reference, while retaining shared count/spacing and time guards.
+Observed payload and migrated/orphaned frequency history are exposed in
+diagnostics and exports. ICMP/TCP targets are separated, and read-only protocol
+ZIP exports preserve probes, hops and optional raw evidence. See the
+[dated hourly delivery report](collector-validation-2026-11-30-hourly.md) for
+automated checks, isolated API replay and the separate physical-test status.
+This supersedes the default byte/spacing policy in the earlier 1.4.0 report.
+
 ## 30 November: configurable suite and independent upload steps
 
 See [the current implementation/validation report](collector-validation-2026-11-30.md) for configuration, exclusive M-Lab windows, fixed-IP controls, resumable uploads and automated results. Physical-phone reliability, new paired measurements and the matched upload performance replay remain pending for this build. Dated successes below validate only their respective earlier versions.

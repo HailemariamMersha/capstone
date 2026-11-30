@@ -1,6 +1,6 @@
 # Paper-core-v2 collection
 
-New trips use the bundled [suite configuration](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/suite-config.md), policy `flight-paper-core-2026-11-29` and consent `skymeasure-paper-core-2026-11-29`. Historical [paper-core-v1](paper-suite-v1.md) records retain their original schedule, one-pair policy and interpretation. Configuration changes apply only to new trips.
+New trips use the bundled [suite configuration](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/suite-config.md), configuration 3, policy `flight-paper-core-2026-11-30-hourly` and consent `skymeasure-paper-core-2026-11-30-hourly`. Historical [paper-core-v1](paper-suite-v1.md) records retain their original schedule, one-pair policy and interpretation. Configuration changes apply only to new trips.
 
 ## Measurements and targets
 
