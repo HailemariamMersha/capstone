@@ -75,7 +75,7 @@ function column(
     id: key,
     accessorFn: row =>
       key === 'targetHost'
-        ? row.targetHost ?? row.probeServer
+        ? row.targetHost ?? row.target ?? row.probeServer
         : key === 'lossPercent'
         ? row.details?.lossPercent ?? row.details?.nonResponsePercent
         : key === 'replyCount'
@@ -114,6 +114,8 @@ export function TripEvidence({
   const [layer, setLayer] = useState('measurements'),
     [protocol, setProtocol] = useState(''),
     [targetId, setTargetId] = useState(''),
+    [targetRole, setTargetRole] = useState(''),
+    [targetHost, setTargetHost] = useState(''),
     [cdnProvider, setCdnProvider] = useState(''),
     [outcome, setOutcome] = useState(''),
     [offset, setOffset] = useState(0),
@@ -121,6 +123,10 @@ export function TripEvidence({
   const [raw, setRaw] = useState<Row | null>(null);
   const path = `/research/trips/${tripId}/evidence?layer=${layer}&protocol=${protocol}&outcome=${outcome}&targetId=${encodeURIComponent(
     targetId,
+  )}&targetRole=${encodeURIComponent(
+    targetRole,
+  )}&targetHost=${encodeURIComponent(
+    layer === 'events' ? '' : targetHost,
   )}&cdnProvider=${encodeURIComponent(cdnProvider)}&offset=${offset}&limit=50`;
   const query = useQuery<{ items: Row[]; total: number }>({
     queryKey: [path],
@@ -141,6 +147,16 @@ export function TripEvidence({
             'protocol',
             'Test',
             'Measurement method producing this observation.',
+          ),
+          column(
+            'targetHost',
+            'Target',
+            'Recorded destination of the parent measurement.',
+          ),
+          column(
+            'targetRole',
+            'Target role',
+            'Primary, fixed-IP control or unclassified.',
           ),
           column('sequence', 'Probe', 'Probe sequence within its burst.'),
           column(
@@ -476,6 +492,36 @@ export function TripEvidence({
         <p role="status">Loading evidence…</p>
       ) : (
         <>
+          <div className="flex flex-wrap gap-3" aria-label="Target filters">
+            <label className="text-sm">
+              Target role{' '}
+              <select
+                className="rounded border p-2"
+                value={targetRole}
+                onChange={e => {
+                  setTargetRole(e.target.value);
+                  setOffset(0);
+                }}
+              >
+                <option value="">All targets</option>
+                <option value="primary">Primary</option>
+                <option value="fixed_control">Fixed-IP control</option>
+                <option value="unclassified">Unclassified</option>
+              </select>
+            </label>
+            <label className="text-sm">
+              Target host{' '}
+              <input
+                className="rounded border p-2"
+                placeholder="Exact recorded host"
+                value={targetHost}
+                onChange={e => {
+                  setTargetHost(e.target.value);
+                  setOffset(0);
+                }}
+              />
+            </label>
+          </div>
           <DataTable
             key={`${layer}:${protocol}`}
             rows={query.data?.items ?? []}

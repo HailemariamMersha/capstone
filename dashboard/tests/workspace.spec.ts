@@ -427,7 +427,7 @@ test('measurement guide stays accessible without trips and supports variable loo
   await page.getByText('M-Lab NDT7 speed test', { exact: true }).click();
   await expect(
     page.getByText(
-      'ndt7-client-android 0.2.2-skymeasure.4 through the Android adapter',
+      'ndt7-client-android 0.2.2-skymeasure.5 through the Android adapter',
       { exact: true },
     ),
   ).toBeVisible();
@@ -1102,4 +1102,105 @@ test('versioned suite, separate control summaries and planned windows are inspec
     path: 'test-results/configurable-rounds.png',
     fullPage: true,
   });
+});
+
+test('ICMP and TCP results name the actual primary and fixed-IP destinations', async ({
+  page,
+}) => {
+  await openTrip(page, {
+    detailChanges: {
+      summary: {
+        ...detail().summary,
+        targetResults: [
+          { ...protocol, targetRole: 'primary', targetHost: 'google.com' },
+          {
+            ...protocol,
+            targetRole: 'fixed_control',
+            targetHost: '142.250.190.238',
+            medianMs: 250,
+          },
+          {
+            ...protocol,
+            type: 'tcp_connect',
+            targetRole: 'primary',
+            targetHost: 'google.com',
+            targetPort: 443,
+          },
+          {
+            ...protocol,
+            type: 'tcp_connect',
+            targetRole: 'fixed_control',
+            targetHost: '142.250.190.238',
+            targetPort: 443,
+          },
+        ],
+      },
+    },
+  });
+  await expect(
+    page.getByRole('cell', {
+      name: 'ICMP echo — google.com · Primary',
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('cell', {
+      name: 'TCP connection — 142.250.190.238:443 · Fixed-IP control',
+      exact: true,
+    }),
+  ).toBeVisible();
+});
+test('protocol ZIP downloads request raw inclusion explicitly and use a ZIP filename', async ({
+  page,
+}) => {
+  await openTrip(page);
+  await page.route('**/export?format=zip*', route =>
+    route.fulfill({ body: 'fixture-zip', contentType: 'application/zip' }),
+  );
+  await page.getByText('Download trip', { exact: true }).click();
+  const downloadPromise = page.waitForEvent('download');
+  await page
+    .getByRole('button', {
+      name: 'Protocol bundle with raw evidence (ZIP)',
+      exact: true,
+    })
+    .click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe(`trip-${id}-with-raw.zip`);
+  expect(download.url()).toContain('blob:');
+});
+test('captured frequency history explains unavailable speed results without inventing bytes', async ({
+  page,
+}) => {
+  await openTrip(page, {
+    detailChanges: {
+      health: {
+        ...detail().health,
+        mlabQuota: {
+          available: true,
+          latest: {
+            ledger: {
+              reason: 'QUOTA_SPACING',
+              entries: [
+                {
+                  status: 'orphaned',
+                  observedDownloadBytes: 0,
+                  observedUploadBytes: null,
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  });
+  await page
+    .getByText('M-Lab frequency history and observed usage', { exact: true })
+    .click();
+  await expect(
+    page.getByText('"QUOTA_SPACING"', { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('"observedUploadBytes": null', { exact: false }),
+  ).toBeVisible();
 });

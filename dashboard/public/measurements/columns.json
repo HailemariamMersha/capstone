@@ -3530,5 +3530,132 @@
       "source": "session.config.configVersion",
       "blank": "Historical session without configuration snapshot."
     }
+  },
+  "frequencyLedgerFields": {
+    "ledgerVersion": {
+      "meaning": "Frequency ledger format version; version 3 has no byte admission policy.",
+      "datatype": "integer",
+      "units": "none"
+    },
+    "capturedAt": {
+      "meaning": "Wall-clock time when the ledger snapshot was read.",
+      "datatype": "integer",
+      "units": "Unix milliseconds"
+    },
+    "profile": {
+      "meaning": "Scheduling profile used for this admission decision.",
+      "datatype": "enum: hourly | spread4",
+      "units": "none"
+    },
+    "allowed": {
+      "meaning": "Local count/spacing decision, not a promise of server acceptance.",
+      "datatype": "boolean",
+      "units": "none"
+    },
+    "reason": {
+      "meaning": "eligible, QUOTA_COUNT, QUOTA_SPACING, QUOTA_DIRECTIONS, CLOCK_ROLLBACK or explicit unavailable state.",
+      "datatype": "string",
+      "units": "none"
+    },
+    "usedPairs": {
+      "meaning": "Pair starts retained in the rolling 24-hour window, including orphans.",
+      "datatype": "integer",
+      "units": "pairs"
+    },
+    "maxPairs": {
+      "meaning": "Configured rolling pair-count guard.",
+      "datatype": "integer",
+      "units": "pairs"
+    },
+    "minSpacingMs": {
+      "meaning": "Required time between starts; independent of traffic volume.",
+      "datatype": "integer",
+      "units": "milliseconds"
+    },
+    "maxDirectionStarts": {
+      "meaning": "Additional installation-wide direction-start guard.",
+      "datatype": "integer",
+      "units": "directions"
+    },
+    "nextEligibleAt": {
+      "meaning": "Earliest locally eligible time calculated from retained start history; unavailable when not computable.",
+      "datatype": "integer | null",
+      "units": "Unix milliseconds"
+    },
+    "entries[].id": {
+      "meaning": "Opaque local run identifier. Legacy starts retain stable migration identifiers.",
+      "datatype": "string",
+      "units": "none"
+    },
+    "entries[].at": {
+      "meaning": "Original pair registration/start timestamp.",
+      "datatype": "integer",
+      "units": "Unix milliseconds"
+    },
+    "entries[].ageMs": {
+      "meaning": "Age at capturedAt, not at export time.",
+      "datatype": "integer",
+      "units": "milliseconds"
+    },
+    "entries[].expiresAt": {
+      "meaning": "Original start plus 24 hours, when its frequency slot expires.",
+      "datatype": "integer",
+      "units": "Unix milliseconds"
+    },
+    "entries[].status": {
+      "meaning": "pending, running, completed, interrupted, orphaned or migrated.",
+      "datatype": "string",
+      "units": "none"
+    },
+    "entries[].pending": {
+      "meaning": "The run has not durably reached a terminal state.",
+      "datatype": "boolean",
+      "units": "none"
+    },
+    "entries[].migrated": {
+      "meaning": "The row came from a previous ledger format.",
+      "datatype": "boolean",
+      "units": "none"
+    },
+    "entries[].directionStarts": {
+      "meaning": "Conservative direction slots associated with the pair.",
+      "datatype": "integer",
+      "units": "directions"
+    },
+    "entries[].observedDownloadBytes": {
+      "meaning": "Latest known client-received payload. Null means unknown, zero means observed zero; never estimated.",
+      "datatype": "integer | null",
+      "units": "bytes"
+    },
+    "entries[].observedUploadBytes": {
+      "meaning": "Latest known client upload payload counter, excluding the outstanding WebSocket queue when reported. Server receiver counters remain separate in the measurement.",
+      "datatype": "integer | null",
+      "units": "bytes"
+    },
+    "entries[].legacyChargedBytes": {
+      "meaning": "Historical allowance accounting retained for diagnosis. It is not measured traffic and does not affect admission.",
+      "datatype": "integer | absent",
+      "units": "bytes"
+    },
+    "entries[].observedAt": {
+      "meaning": "Time of the latest persisted byte observation; absent before observations.",
+      "datatype": "integer | absent",
+      "units": "Unix milliseconds"
+    },
+    "entries[].finishedAt": {
+      "meaning": "Time the lifecycle reached a terminal state; absent for unknown/pending work.",
+      "datatype": "integer | absent",
+      "units": "Unix milliseconds"
+    },
+    "byteAccounting": {
+      "meaning": "observed_application_payload_only; excludes network overhead and retransmissions.",
+      "datatype": "string",
+      "units": "none"
+    },
+    "entries[].groundTest": {
+      "meaning": "Recorded ground-test classification for the run; null/absent means not recorded by an older or external path. It does not create a separate quota.",
+      "datatype": "boolean | null | absent",
+      "units": "none"
+    }
   }
 }

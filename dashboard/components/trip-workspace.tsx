@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Users,
 } from 'lucide-react';
+import { targetDescription } from '../../src/measurements/target';
 import { api, download, supabase } from '@/lib/client';
 import {
   type TripRow,
@@ -607,15 +608,33 @@ function NetworkSummary({ trip }: { trip: TripDetail }) {
           </tr>
         </thead>
         <tbody>
-          {trip.summary.protocols.map(p => (
-            <tr key={`${p.type}:${p.targetRole ?? ''}`}>
+          {[
+            ...(trip.summary.targetResults?.length
+              ? trip.summary.protocols.filter(
+                  p =>
+                    !['icmp_burst', 'icmp_rtt', 'tcp_connect'].includes(p.type),
+                )
+              : trip.summary.protocols),
+            ...(trip.summary.targetResults ?? []),
+          ].map(p => (
+            <tr
+              key={JSON.stringify([
+                p.type,
+                p.targetRole,
+                p.targetHost,
+                p.targetPort,
+              ])}
+            >
               <td className="font-medium">
                 {label(p.type)}
-                {p.targetRole === 'fixed_control'
-                  ? ' · fixed-IP control'
-                  : p.targetRole === 'primary'
-                  ? ' · primary'
-                  : ''}
+                {p.targetHost ? ' — ' + targetDescription(p) : null}
+                {!p.targetHost
+                  ? p.targetRole === 'fixed_control'
+                    ? ' · fixed-IP control'
+                    : p.targetRole === 'primary'
+                    ? ' · primary'
+                    : ''
+                  : null}
               </td>
               <td>
                 {p.successful}/{p.attempts}
@@ -730,7 +749,7 @@ function TripPage({ id }: { id: string }) {
             Download trip
           </summary>
           <div className="absolute right-0 z-20 panel shadow-lg p-3 w-64 space-y-2">
-            {['json', 'csv', 'windows'].map(format => (
+            {['json', 'csv', 'windows', 'zip', 'zip-raw'].map(format => (
               <Button
                 className="w-full"
                 variant="ghost"
@@ -742,10 +761,14 @@ function TripPage({ id }: { id: string }) {
                     await download(
                       format === 'windows'
                         ? `/research/trips/${id}/schedule-windows`
-                        : `/research/trips/${id}/export?format=${format}`,
+                        : `/research/trips/${id}/export?format=${
+                            format.startsWith('zip') ? 'zip' : format
+                          }&includeRaw=${format === 'zip-raw'}`,
                       format === 'windows'
                         ? `trip-${id}-schedule-windows.csv`
-                        : `trip-${id}.${format}`,
+                        : `trip-${id}${
+                            format === 'zip-raw' ? '-with-raw' : ''
+                          }.${format.startsWith('zip') ? 'zip' : format}`,
                     );
                   } catch (e) {
                     setError((e as Error).message);
@@ -758,6 +781,10 @@ function TripPage({ id }: { id: string }) {
                   ? 'Complete original JSON'
                   : format === 'windows'
                   ? 'Planned windows CSV'
+                  : format === 'zip'
+                  ? 'Protocol bundle (ZIP)'
+                  : format === 'zip-raw'
+                  ? 'Protocol bundle with raw evidence (ZIP)'
                   : 'Combined measurements / samples CSV'}
               </Button>
             ))}
@@ -814,6 +841,38 @@ function TripPage({ id }: { id: string }) {
           <pre className="mt-3 p-3 bg-slate-50 rounded-xl overflow-auto max-h-80 text-xs">
             {JSON.stringify(t.configuration.suiteConfig, null, 2)}
           </pre>
+        )}
+      </details>
+      <details className="panel p-5">
+        <summary className="font-semibold cursor-pointer">
+          M-Lab frequency history and observed usage
+        </summary>
+        <p className="mt-3 text-sm muted">
+          Ground and participant tests share frequency guards. Byte counters
+          report application payload; they do not cap testing. Unknown counters
+          remain unknown.
+        </p>
+        {t.summary.mlabUsage && (
+          <p className="mt-3 text-sm">
+            Known client payload:{' '}
+            {(t.summary.mlabUsage.knownClientPayloadBytes / 1e6).toFixed(2)} MB
+            · {t.summary.mlabUsage.knownDirections}/
+            {t.summary.mlabUsage.directionRecords} directions with counters ·
+            accounting{' '}
+            {t.summary.mlabUsage.accountingComplete
+              ? 'complete'
+              : 'incomplete or unavailable'}
+            .
+          </p>
+        )}
+        {t.health.mlabQuota?.available ? (
+          <pre className="mt-3 p-3 bg-slate-50 rounded-xl overflow-auto max-h-96 text-xs">
+            {JSON.stringify(t.health.mlabQuota, null, 2)}
+          </pre>
+        ) : (
+          <p className="muted mt-3">
+            Ledger details were not recorded in this trip.
+          </p>
         )}
       </details>
       <RouteMap from={t.flight.departure} to={t.flight.arrival} />

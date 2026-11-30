@@ -116,6 +116,16 @@ export function MeasurementGuide() {
           bytes or count them as additional tests.
         </p>
       </section>
+      <p className="text-sm">
+        <a
+          className="text-teal-800 underline"
+          href="/measurements/protocol-bundles.md"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Protocol ZIP format and raw-evidence joins
+        </a>
+      </p>
       <section className="space-y-3" aria-label="Collection methods">
         <h2 className="text-xl font-semibold">What we measure and how</h2>
         <p className="muted text-sm">

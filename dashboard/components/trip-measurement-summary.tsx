@@ -1,3 +1,4 @@
+import { targetDescription } from '../../src/measurements/target';
 export type TripSummary = {
   receivedSegments: number;
   receivedRecords: number;
@@ -6,6 +7,13 @@ export type TripSummary = {
   failures: number;
   interruptions?: number;
   protocols: ProtocolSummary[];
+  mlabUsage?: {
+    directionRecords: number;
+    knownDirections: number;
+    knownClientPayloadBytes: number;
+    accountingComplete: boolean;
+  };
+  targetResults?: ProtocolSummary[];
   paperTargets?: {
     type: string;
     targetId: string;
@@ -31,6 +39,8 @@ type ProtocolSummary = {
   timingExcluded?: number;
   type: string;
   targetRole?: string | null;
+  targetHost?: string | null;
+  targetPort?: number | null;
   skipped?: number;
   attempts: number;
   successful: number;
@@ -156,7 +166,34 @@ export function TripMeasurementSummary({
       `${m.type === 'tcp_connect' ? 'TCP' : 'ICMP'} fixed-IP control`,
       `${m.type}:fixed_control`,
     ]);
-  const known = new Set(rows.map(([, type]) => type));
+  if (summary.targetResults?.length) {
+    for (let i = rows.length - 1; i >= 0; i--)
+      if (
+        ['icmp_burst', 'icmp_rtt', 'tcp_connect'].includes(
+          rows[i][1].split(':')[0],
+        )
+      )
+        rows.splice(i, 1);
+    for (const m of summary.targetResults) {
+      const key = JSON.stringify([
+        m.type,
+        m.targetRole,
+        m.targetHost,
+        m.targetPort,
+      ]);
+      byType.set(key, m);
+      rows.unshift([
+        `${
+          m.type === 'tcp_connect' ? 'TCP connect' : 'ICMP'
+        } — ${targetDescription(m)}`,
+        key,
+      ]);
+    }
+  }
+  const known = new Set([
+    ...rows.map(([, type]) => type),
+    ...(summary.targetResults ?? []).map(m => m.type),
+  ]);
   rows.push(
     ...summary.protocols
       .filter(m => m.targetRole !== 'fixed_control' && !known.has(m.type))
@@ -223,7 +260,7 @@ export function TripMeasurementSummary({
                     {m?.medianMs != null
                       ? `${m.medianMs.toLocaleString(undefined, {
                           maximumFractionDigits: 1,
-                        })} ms ${type === 'tcp_connect' ? 'connect' : 'RTT'}`
+                        })} ms ${m?.type === 'tcp_connect' ? 'connect' : 'RTT'}`
                       : 'Unavailable'}
                   </td>
                 </tr>

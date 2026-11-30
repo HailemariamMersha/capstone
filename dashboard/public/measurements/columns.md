@@ -584,3 +584,35 @@ One logical conditional M-Lab reservation joined from round-plan and lifecycle e
 | `measurement.paper.privateDnsActive` | Selected Wi-Fi LinkProperties private DNS state on supported Android versions; no private DNS hostname stored. | boolean; none | m.paper.privateDnsActive | Not observed, not applicable or not completed; never substitute zero. |
 | `session.configHash` | Frozen effective suite configHash | string; none | session.config.configHash | Historical session without configuration snapshot. |
 | `session.configVersion` | Frozen effective suite configVersion | integer; none | session.config.configVersion | Historical session without configuration snapshot. |
+
+## M-Lab frequency snapshots
+
+These fields occur in diagnostics, event JSON and protocol bundle manifests. Bytes are observations, never an allowance. Missing historical snapshots remain unavailable.
+
+| Field | Meaning | Datatype | Units |
+| --- | --- | --- | --- |
+| `ledgerVersion` | Frequency ledger format version; version 3 has no byte admission policy. | integer | none |
+| `capturedAt` | Wall-clock time when the ledger snapshot was read. | integer | Unix milliseconds |
+| `profile` | Scheduling profile used for this admission decision. | enum: hourly &#124; spread4 | none |
+| `allowed` | Local count/spacing decision, not a promise of server acceptance. | boolean | none |
+| `reason` | eligible, QUOTA_COUNT, QUOTA_SPACING, QUOTA_DIRECTIONS, CLOCK_ROLLBACK or explicit unavailable state. | string | none |
+| `usedPairs` | Pair starts retained in the rolling 24-hour window, including orphans. | integer | pairs |
+| `maxPairs` | Configured rolling pair-count guard. | integer | pairs |
+| `minSpacingMs` | Required time between starts; independent of traffic volume. | integer | milliseconds |
+| `maxDirectionStarts` | Additional installation-wide direction-start guard. | integer | directions |
+| `nextEligibleAt` | Earliest locally eligible time calculated from retained start history; unavailable when not computable. | integer &#124; null | Unix milliseconds |
+| `entries[].id` | Opaque local run identifier. Legacy starts retain stable migration identifiers. | string | none |
+| `entries[].at` | Original pair registration/start timestamp. | integer | Unix milliseconds |
+| `entries[].ageMs` | Age at capturedAt, not at export time. | integer | milliseconds |
+| `entries[].expiresAt` | Original start plus 24 hours, when its frequency slot expires. | integer | Unix milliseconds |
+| `entries[].status` | pending, running, completed, interrupted, orphaned or migrated. | string | none |
+| `entries[].pending` | The run has not durably reached a terminal state. | boolean | none |
+| `entries[].migrated` | The row came from a previous ledger format. | boolean | none |
+| `entries[].directionStarts` | Conservative direction slots associated with the pair. | integer | directions |
+| `entries[].observedDownloadBytes` | Latest known client-received payload. Null means unknown, zero means observed zero; never estimated. | integer &#124; null | bytes |
+| `entries[].observedUploadBytes` | Latest known client upload payload counter, excluding the outstanding WebSocket queue when reported. Server receiver counters remain separate in the measurement. | integer &#124; null | bytes |
+| `entries[].legacyChargedBytes` | Historical allowance accounting retained for diagnosis. It is not measured traffic and does not affect admission. | integer &#124; absent | bytes |
+| `entries[].observedAt` | Time of the latest persisted byte observation; absent before observations. | integer &#124; absent | Unix milliseconds |
+| `entries[].finishedAt` | Time the lifecycle reached a terminal state; absent for unknown/pending work. | integer &#124; absent | Unix milliseconds |
+| `byteAccounting` | observed_application_payload_only; excludes network overhead and retransmissions. | string | none |
+| `entries[].groundTest` | Recorded ground-test classification for the run; null/absent means not recorded by an older or external path. It does not create a separate quota. | boolean &#124; null &#124; absent | none |

@@ -58,6 +58,7 @@ export type TripDetail = TripRow & {
     uploaded: boolean;
   }[];
   health: {
+    mlabQuota?: { available: boolean; latest?: unknown; snapshots?: unknown[] };
     observedCollectionMs: number;
     reportedDurationMs: number;
     coverageIsEstimate: boolean;

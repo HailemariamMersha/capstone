@@ -302,16 +302,16 @@ const Mbps = config.uploadBytes * 8 / (durationMs * 1000);`,
   {
     name: 'M-Lab NDT7 speed test',
     library:
-      'ndt7-client-android 0.2.2-skymeasure.4 through the Android adapter',
+      'ndt7-client-android 0.2.2-skymeasure.5 through the Android adapter',
     schedule:
-      'Conditional exclusive window at +12:30–14:00 in designated rounds. Default spread4: first round, then every twenty-fourth round, up to four pair reservations per rolling day and at least 355 minutes apart. Hourly requires explicit coordination/configuration and renewed consent.',
+      'Conditional exclusive window at +12:30–14:00 in designated rounds. Default hourly: first round, then every fourth round, at most sixteen pairs per rolling day and at least 55 minutes apart. Runs are time-based with no application byte cap. Observed payload counters and shared frequency decisions are retained; unknown usage stays unknown.',
     how: 'Discover an M-Lab server, then run the library download and upload tests over secure WebSockets. These are time-based bulk transfers, normally about ten seconds per direction, rather than requests for a fixed five-megabyte file.',
     request:
-      'GET https://locate.measurementlab.net/v2/nearest/ndt/ndt7?client_name=skymeasure-android&client_version=0.2.2-skymeasure.4\nThen use the returned signed WSS URLs for /ndt/v7/download and /ndt/v7/upload on the selected M-Lab host. Signed URL credentials are not shown here.',
+      'GET https://locate.measurementlab.net/v2/nearest/ndt/ndt7?client_name=skymeasure-android&client_version=0.2.2-skymeasure.5\nThen use the returned signed WSS URLs for /ndt/v7/download and /ndt/v7/upload on the selected M-Lab host. Signed URL credentials are not shown here.',
     appCall: `// TypeScript:
-await NativeModules.CapstoneNdt7.runWithPolicy(id, consentVersion, wifiHandle, profile, windowEndMinusCleanup);
+await NativeModules.CapstoneNdt7.runWithPolicy(id, consentVersion, wifiHandle, profile, windowEndMinusCleanup, groundTest);
 // Android adapter, using a client bound to the selected Wi-Fi:
-val test = object : NDTTest(client, null, sharedPairBudget) {
+val test = object : NDTTest(client) {
     // Retain client progress, server measurements and completion callbacks.
 }
 test.startTest(NDTTest.TestType.DOWNLOAD_AND_UPLOAD);`,
@@ -322,7 +322,7 @@ test.startTest(NDTTest.TestType.DOWNLOAD_AND_UPLOAD);`,
     evidence:
       'reference.clientBytes, reference.serverBytes, reference.elapsedSeconds, reference.source, reference.serverCounterSource, stopReason, measurementUuid, value, separate observedPartialMbps/source/elapsed fields and bounded raw client/server callbacks. transferredBytes is the last client counter and can differ from the upload speed numerator.',
     limits:
-      'Uses a different destination from controlled lab tests. Public IP and results are published under the M-Lab consent disclosure. Incomplete/cancelled/capped runs have null completed speed. New runs share 2,500,000,000 application-accounted bytes across both directions and all trips in a rolling day. Received download messages and conservatively queued uploads count; cancellation can overshoot. Partial observed client rates remain separate. Local quotas do not prevent shared-public-IP M-Lab rate limiting.',
+      'Uses a different destination from controlled lab tests. Public IP and results are published under the M-Lab consent disclosure. Incomplete/cancelled runs have null completed speed. Historical capped records keep their original interpretation. New M-Lab tests have no application byte cap; observed client payload and server receiver counters remain labelled separately. Known-payload totals include an accounting-completeness flag. Shared count/spacing guards and external shared-IP rate limits remain.',
     sources: [
       'src/reference/tripMlab.ts',
       'src/reference/session.ts',
