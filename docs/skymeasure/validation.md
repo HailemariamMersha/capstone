@@ -1,5 +1,15 @@
 # SkyMeasure current validation index
 
+## 7 December 2026: pilot 1.4.3 installation
+
+Built pilot **1.4.3 / code 19** from clean source commit `fda0c8a`. The configured ARM64 APK and manifest are in ignored `build/pilot/1.4.3/`; `build/pilot/current/` now references the same artifacts and its previous contents are preserved separately. The APK SHA-256 is `937ecb5485c046d4c4da0c73a3393cf2cf4614e318c55b554360b189bfa5ef4a`.
+
+The packaged public configuration and suite asset passed the builder's checks. The Hermes bundle additionally contains `us-ashburn`. Configuration remains version 4; the resolved suite hash is `125057761d56b43a5d46917235c8cee424b74e402599be5ef520af5a9971ea47`, reflecting the region label. Measurement methods, admission policy, first-hour/hourly M-Lab schedule and consent version did not change. Existing records retain their original configurations.
+
+Installed with `adb install -r` on the connected Samsung SM-A346E (Android 13), without uninstalling or clearing data. Android reports version 1.4.3/code 19 and the same application UID. Starting MainActivity returned `Status: ok` and the process remained running. The phone was locked during the UI hierarchy check, so the Home screen and a new collection/upload run were **not** validated. No trip or M-Lab benchmark was started.
+
+After the clean dependency install, Metro incorrectly reported an existing navigation-library file as missing. Resetting Metro alone did not resolve it; removing/recreating only this repository's Watchman root did. JavaScript bundling and the subsequent configured release build then passed. No dependency patch or measurement-code change was required.
+
 ## 7 December 2026: software-submission cleanup
 
 Canonical submission branch: **`main`**, with the matching app source retained on `feature/skymeasure-participant-dashboard`. This is software review, not a final research evaluation. The manuscript is excluded from the submitted tree and retained at commit `c896876`; the ignored local manuscript copy and original measurement evidence were preserved. Dated reports moved to the [history index](../history/README.md). Older sections below retain their recorded dates and scope.
