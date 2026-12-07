@@ -224,14 +224,14 @@ export function createAccountSync(deps: SyncDependencies) {
           }
           stage = 'complete';
           if (available()) {
-            const receipt = await request<{
+            const completionReceipt = await request<{
               complete: boolean;
               missing?: { type: string; id: string; version: number }[];
             }>(`/sessions/${s.id}/complete`, {}, owner, 'POST', signal);
-            if (!receipt.complete)
+            if (!completionReceipt.complete)
               await deps.store.requeueSync(
                 records.filter(r =>
-                  receipt.missing?.some(
+                  completionReceipt.missing?.some(
                     m =>
                       m.id === r.id &&
                       m.type === r.type &&
@@ -247,7 +247,7 @@ export function createAccountSync(deps: SyncDependencies) {
             await deps.store.setUploadStatus(
               owner,
               s.id,
-              receipt.complete ? 'Uploaded' : 'Saved locally',
+              completionReceipt.complete ? 'Uploaded' : 'Saved locally',
             );
           } else await deps.store.setUploadStatus(owner, s.id, 'Saved locally');
         } catch (error) {
@@ -274,11 +274,11 @@ export function createAccountSync(deps: SyncDependencies) {
           // saved evidence. Re-registration occurs once on the next opportunity.
           if (cachedManifest && failure.status === 404)
             await deps.store.clearUploadState?.(owner, manifestKey);
-          const timeout = failure.code === 'REQUEST_TIMEOUT';
+          const requestTimedOut = failure.code === 'REQUEST_TIMEOUT';
           if (
             stage === 'records' &&
             attempted.length &&
-            (timeout || failure.status === 413)
+            (requestTimedOut || failure.status === 413)
           )
             await deps.store.reduceUploadBatchLimit(
               owner,
@@ -287,13 +287,13 @@ export function createAccountSync(deps: SyncDependencies) {
             );
           await deps.store.failSync(
             attempted,
-            timeout
+            requestTimedOut
               ? `Upload ${stage} timed out; retry pending`
               : `Upload ${stage} incomplete; retry pending`,
           );
           await deps.store.deferUpload(owner, s.id, false, {
             stage,
-            code: timeout ? 'REQUEST_TIMEOUT' : 'REQUEST_FAILED',
+            code: requestTimedOut ? 'REQUEST_TIMEOUT' : 'REQUEST_FAILED',
             status: failure.status ?? null,
           });
           await deps.store.setUploadStatus(

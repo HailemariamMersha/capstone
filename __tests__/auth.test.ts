@@ -311,6 +311,8 @@ test('upload parent cancellation does not replace the per-request timeout', asyn
     { method: 'POST', signal: parent.signal },
     'a',
   );
+  // Register before advancing fake timers; the stored assertion is awaited below.
+  // eslint-disable-next-line jest/valid-expect
   const rejected = expect(pending).rejects.toThrow('request timeout');
   await jest.advanceTimersByTimeAsync(15000);
   await rejected;
@@ -376,6 +378,8 @@ test('credential backoff retains cancellation cleanup without sending a late ref
   ).finally(() => {
     settled = true;
   });
+  // Register before advancing fake timers; the stored assertion is awaited below.
+  // eslint-disable-next-line jest/valid-expect
   const rejected = expect(work).rejects.toThrow('opportunity ended');
   await jest.advanceTimersByTimeAsync(1000);
   parent.abort();

@@ -12,4 +12,6 @@ module.exports = {
     'dashboard/**',
   ],
   extends: '@react-native',
+  // Explicitly mark intentionally detached promises; their handlers stay intact.
+  rules: { 'no-void': ['warn', { allowAsStatement: true }] },
 };

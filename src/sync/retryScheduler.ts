@@ -18,7 +18,9 @@ export function createRetryScheduler(deps: {
       // New consent/identity or a just-closed trip can create pending work
       // without another network/AppState event. Discover it while visible.
       if (next == null) {
-        timer = setTimeout(() => void schedule(), 30000);
+        timer = setTimeout(() => {
+          void schedule();
+        }, 30000);
         return;
       }
       timer = setTimeout(async () => {
@@ -35,7 +37,9 @@ export function createRetryScheduler(deps: {
       }, Math.max(1000, Math.min(3600000, next - deps.now())));
     } catch {
       if (active && current === generation)
-        timer = setTimeout(() => void schedule(), 30000);
+        timer = setTimeout(() => {
+          void schedule();
+        }, 30000);
     }
   }
   return {

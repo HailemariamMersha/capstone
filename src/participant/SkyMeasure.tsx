@@ -899,6 +899,28 @@ function Account() {
   );
 }
 
+type TabIconProps = { color: string; size: number };
+type IconName = React.ComponentProps<typeof MaterialDesignIcons>['name'];
+function tabIcon(name: IconName) {
+  return function TabIcon({ color, size }: TabIconProps) {
+    return <MaterialDesignIcons name={name} color={color} size={size} />;
+  };
+}
+const tabIcons: Record<string, (props: TabIconProps) => React.ReactNode> = {
+  Home: tabIcon('home-outline'),
+  Sessions: tabIcon('airplane'),
+  Settings: tabIcon('account-circle-outline'),
+};
+function PaperIcon(props: {
+  name: string;
+  color?: string;
+  size: number;
+  direction?: 'rtl' | 'ltr';
+}) {
+  return <MaterialDesignIcons {...props} name={props.name as IconName} />;
+}
+const paperSettings = { icon: PaperIcon };
+
 function Root() {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -1183,19 +1205,7 @@ function Root() {
             tabBarActiveTintColor: theme.colors.primary,
             tabBarStyle: styles.tabBar,
             tabBarLabelStyle: styles.tabLabel,
-            tabBarIcon: ({ color, size }) => (
-              <MaterialDesignIcons
-                name={
-                  route.name === 'Home'
-                    ? 'home-outline'
-                    : route.name === 'Sessions'
-                    ? 'airplane'
-                    : 'account-circle-outline'
-                }
-                color={color}
-                size={size}
-              />
-            ),
+            tabBarIcon: tabIcons[route.name],
           })}
         >
           <Tabs.Screen name="Home" component={Home} />
@@ -1213,21 +1223,7 @@ function Root() {
 export default function SkyMeasure() {
   return (
     <SafeAreaProvider>
-      <PaperProvider
-        theme={theme}
-        settings={{
-          icon: props => (
-            <MaterialDesignIcons
-              {...props}
-              name={
-                props.name as React.ComponentProps<
-                  typeof MaterialDesignIcons
-                >['name']
-              }
-            />
-          ),
-        }}
-      >
+      <PaperProvider theme={theme} settings={paperSettings}>
         <StatusBar barStyle="dark-content" />
         <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
           <Root />

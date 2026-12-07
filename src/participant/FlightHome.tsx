@@ -341,7 +341,7 @@ export function TripHistory({ owner }: { owner: string }) {
           </Card.Content>
         </Card>
       ))}
-      <View style={{ flexDirection: 'row', gap: 12 }}>
+      <View style={styles.pagination}>
         <Button disabled={!page} onPress={() => setPage(p => p - 1)}>
           Previous trips
         </Button>
@@ -388,6 +388,7 @@ const styles = StyleSheet.create({
   input: { backgroundColor: '#FFFFFF' },
   badge: { alignSelf: 'flex-start', backgroundColor: '#EAF5F2' },
   actions: { gap: 4 },
+  pagination: { flexDirection: 'row', gap: 12 },
   button: { borderRadius: 18 },
   buttonContent: { minHeight: 58 },
   buttonLabel: { fontSize: 17, fontWeight: '600' },
