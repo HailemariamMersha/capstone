@@ -2,7 +2,7 @@
 
 No accounts, tokens, database writes, or participant records are used.
 Example: python3 scripts/verify-deployment.py --ip 23.235.205.53
-    --region lab-location-unconfirmed
+    --region us-ashburn
 """
 import argparse
 import http.client

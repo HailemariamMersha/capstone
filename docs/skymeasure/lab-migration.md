@@ -2,6 +2,14 @@
 
 > This is a dated migration/rollback record. See [current setup](setup.md) and [validation history](validation.md) for subsequent phone runs and the ASN-only pilot. A pending check below describes its date, not the current status of every build.
 
+## Location update — 7 December 2026
+
+The current probe label is `us-ashburn`. The project owner supplied an IPinfo lookup for `23.235.205.53` showing **Ashburn, Virginia, United States**, hostname `vps71547.inmotionhosting.com`, organization **AS54641 InMotion Hosting, Inc.**, and timezone `America/New_York`.
+
+This label records the supplied IP-geolocation evidence; it does not establish a verified physical facility address. The endpoint has not moved. Apply the label to the isolated API runtime and future pilot builds; existing installed APKs retain their bundled configuration until rebuilt and installed. Mac reference runs obtain the server's current region during preflight. Do not rewrite historical sessions, exports, APK manifests or dated validation reports, and do not count the renamed endpoint as a new probe server. The DigitalOcean rollback host remains unchanged.
+
+The dated investigation and migration notes below retain their original labels and conclusions. The current rebuild setting is `SKYMEASURE_PROBE_REGION=us-ashburn`, and the current deployment-check argument is `--region us-ashburn`.
+
 ## Location update — 23 November 2026
 
 The deployed API and existing APK still use `lab-location-unconfirmed`. The observations below suggest the Ashburn/Washington metropolitan area; **they do not confirm the physical facility**. `ashburn-va-us` is a proposed label, pending lab/provider confirmation. The 31 October text below is kept as written.
