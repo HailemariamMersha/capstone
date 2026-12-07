@@ -1,3 +1,5 @@
+> **Historical scope:** the earlier designs and experiments on this page are not the evaluated submission build. Use the [current suite](measurements/paper-suite.md) and [source map](architecture.md) for current behavior. Retained capability comparisons apply only where explicitly identified.
+
 # Capstone Semester Plan
 
 **Implementation status — 2026-10-12:** This library comparison branch uses icmpenguin for Android ICMP/traceroute and React Native socket libraries for TCP/UDP. The custom Linux-socket engine and TCP_INFO baseline are preserved on `experiment/custom-packet-engine`. HTTP remains opt-in. Both use format-3 exports, but their available fields differ. See the [measurement guide and requirements audit](measurements/comparison.md). The original semester requirements below are retained as planning history where implementations differ.

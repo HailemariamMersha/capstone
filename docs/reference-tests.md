@@ -1,3 +1,5 @@
+> **Historical scope:** the earlier designs and experiments on this page are not the evaluated submission build. Use the [current suite](measurements/paper-suite.md) and [source map](architecture.md) for current behavior. Retained capability comparisons apply only where explicitly identified.
+
 # M-Lab NDT7 reference tests
 
 **Current participant flow:** [automatic M-Lab inside trips](skymeasure/automatic-mlab.md) uses the Android library, combined onboarding consent and one Start trip. The remaining sections describe the older manual WebView tool retained for researchers, including its different thresholds and foreground-only behavior.

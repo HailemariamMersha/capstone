@@ -15,7 +15,7 @@ The shared frequency ledger retains the 55-minute spacing, sixteen pair slots
 per rolling day and 36-direction safeguard, including unfinished slots. Normal
 time-based phases and cancellation/watchdog bounds remain. Ground and study
 trips use the same guards. No M-Lab coordination or platform acceptance is
-claimed. See [the policy and ledger definitions](hourly-mlab.md).
+claimed. See [the policy and ledger definitions](../skymeasure/hourly-mlab.md).
 
 Legacy charges are retained only as explicitly labelled migration history.
 Observed download/upload payload is reported independently; unknown usage is

@@ -1,6 +1,6 @@
 # Documentation reading map
 
-Start with the [repository README](../README.md). The configurable round implementation is on `feature/configurable-rounds`; the previous pilot is on `feature/skymeasure-participant-dashboard`; `main` is an older collector.
+Start with the [repository README](../README.md). The current implementation is on `main`; `feature/skymeasure-participant-dashboard` retains the matching app source. Historical packet-engine work remains on the two `experiment/*` branches.
 
 | Question | Read |
 | --- | --- |
@@ -19,9 +19,9 @@ Start with the [repository README](../README.md). The configurable round impleme
 | How do we build and recover researcher login? | [Sign-in and verified pilot build](skymeasure/sign-in-recovery.md) |
 | How do we compare against terminal tools? | [Independent baseline validation](measurements/validation.md) |
 | How do we send per-test app/Mac JSON evidence to a supervisor? | [Private evidence bundles and repetition counts](measurements/supervisor-evidence.md) |
-| What did the latest five-hour phone/Mac comparison show? | [6 December ground results and limitations](skymeasure/paired-validation-2026-12-06.md) |
-| What did the earlier three-hour phone/Mac comparison show? | [27 November ground results, graph and limitations](skymeasure/paired-validation-2026-11-27.md) |
-| Where is the frozen capstone progress report? | [Paper sources and reproduction](../paper/README.md), evidence through 16 November 2026 |
+| Where are the historical ground checks? | [History index](history/README.md) |
+| What did the dated five-hour phone/Mac comparison show? | [6 December ground results and limitations](history/paired-validation-2026-12-06.md) |
+| What did the earlier three-hour phone/Mac comparison show? | [27 November ground results, graph and limitations](history/paired-validation-2026-11-27.md) |
 | What was tested? | [Validation](skymeasure/validation.md), dated [experiments](experiments/) |
 | What may be shared? | [Repository security/data handling](../SECURITY.md) |
 

@@ -1,6 +1,6 @@
 # Do we need custom native measurements?
 
-**Current project decision (12 October):** continue with the existing libraries and their available evidence. Format-4 CSVs omit custom-only kernel/socket columns. The comparison below documents the preserved historical baseline; collecting its extra kernel values is outside the current experiment scope. See [current export definitions](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/packet-exports.md).
+**Current project decision (12 October):** continue with the existing libraries and their available evidence. Format-4 CSVs omit custom-only kernel/socket columns. The comparison below documents the preserved historical baseline; collecting its extra kernel values is outside the current experiment scope. See [current export definitions](https://github.com/HailemariamMersha/capstone/blob/main/docs/packet-exports.md).
 
 **Libraries are sufficient for the basic performance dataset and some per-probe evidence. The tested custom engine is needed for the extra Linux telemetry our current library interfaces do not expose. Neither implementation currently measures congestion dynamics during an actual upload/download.** This conclusion is about the pinned implementations tested here, not every available networking library.
 
@@ -8,7 +8,7 @@ A native library already contains platform code. Our thin Kotlin adapters serial
 
 ## Requirements audit
 
-The [semester plan](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/semester-plan.md) originally centered on application performance, offline storage and synchronization. Later packet-level requirements add individual observations and Linux kernel details. Treat these as distinct research needs:
+The [semester plan](https://github.com/HailemariamMersha/capstone/blob/main/docs/semester-plan.md) originally centered on application performance, offline storage and synchronization. Later packet-level requirements add individual observations and Linux kernel details. Treat these as distinct research needs:
 
 | Requirement | Current libraries/frameworks | Custom engine addition | Decision from current evidence |
 | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ The [semester plan](https://github.com/HailemariamMersha/capstone/blob/feature/c
 
 ## Libraries and why we use them
 
-Versions below come from the installed dependency declarations or collection provenance. [Source-level library findings](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/library-packet-comparison.md#source-level-findings) explain the ICMP size semantics and error-origin limitation.
+Versions below come from the installed dependency declarations or collection provenance. [Source-level library findings](https://github.com/HailemariamMersha/capstone/blob/main/docs/library-packet-comparison.md#source-level-findings) explain the ICMP size semantics and error-origin limitation.
 
 | Component | Version | Role and useful output | Missing evidence / justification |
 | --- | --- | --- | --- |
@@ -77,8 +77,8 @@ For congestion research, first define a **same-socket transfer telemetry** exper
 
 ## Subsequent UDP verification — 12 October
 
-The [library-only follow-up](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/experiments/2026-10-12-library-udp-phone.md) completed 12/12 attempts, including 20/20 matched UDP replies (median 18.103 ms, p95 178.300 ms). All 60 UDP send/request/reply callbacks were retained without drops. The separate echo service was started and allowed the phone’s current source address; Wi-Fi routing was working and no app code changed. This updates UDP capability evidence without changing the original two-run audit above. It is still a short integration test, with callback timing and a local Wi-Fi path.
+The [library-only follow-up](https://github.com/HailemariamMersha/capstone/blob/main/docs/experiments/2026-10-12-library-udp-phone.md) completed 12/12 attempts, including 20/20 matched UDP replies (median 18.103 ms, p95 178.300 ms). All 60 UDP send/request/reply callbacks were retained without drops. The separate echo service was started and allowed the phone’s current source address; Wi-Fi routing was working and no app code changed. This updates UDP capability evidence without changing the original two-run audit above. It is still a short integration test, with callback timing and a local Wi-Fi path.
 
 ## Current ten-minute library run
 
-The [format-4 ten-minute experiment](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/experiments/2026-10-12-library-ten-minute.md) completed 41/41 parent attempts: 98/100 ICMP replies, 40/40 matched UDP echoes, 10/10 TCP connections, traceroute reaching hop 10 and eight 50 MiB transfers. Fourteen schedule-gap events show that completion does not imply exact timing. Current CSVs omit custom-only kernel/socket columns; original raw evidence remains available.
+The [format-4 ten-minute experiment](https://github.com/HailemariamMersha/capstone/blob/main/docs/experiments/2026-10-12-library-ten-minute.md) completed 41/41 parent attempts: 98/100 ICMP replies, 40/40 matched UDP echoes, 10/10 TCP connections, traceroute reaching hop 10 and eight 50 MiB transfers. Fourteen schedule-gap events show that completion does not imply exact timing. Current CSVs omit custom-only kernel/socket columns; original raw evidence remains available.

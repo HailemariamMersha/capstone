@@ -2,7 +2,7 @@
 
 Analysed on 28 November 2026. This is a **ground test**, not flight validation. It compares an Android phone running `paper-core-v1` with a macOS computer running the light ICMP/UDP/TCP reference harness on the same Wi-Fi. The computer is an independent implementation on a different device, not packet-level ground truth or a Linux experiment.
 
-![Conservative comparison: 46 UDP rounds, phone mean burst median RTT 286.5 ms versus Mac 206.1 ms; recorded non-response 3.48% versus 0.76%. ICMP and TCP have no eligible same-destination pairs.](figures/paired-validation-2026-11-27.png)
+![Conservative comparison: 46 UDP rounds, phone mean burst median RTT 286.5 ms versus Mac 206.1 ms; recorded non-response 3.48% versus 0.76%. ICMP and TCP have no eligible same-destination pairs.](../skymeasure/figures/paired-validation-2026-11-27.png)
 
 ## Collection and delivery
 
@@ -72,14 +72,14 @@ Real-flight detection accuracy, unplugged endurance and exact packet timing rema
 
 ## Reproduce the figure
 
-The committed [aggregate fixture](data/paired-validation-2026-11-27.json) contains only the reviewed summary fields. Raw phone evidence stayed on the server; only aggregates were returned for this analysis. Original Mac evidence and the private analysis manifest remain local under ignored `build/` directories. The figure generator reads the public fixture, computes percentages and checks count/difference consistency; it never reads participant exports.
+The committed [aggregate fixture](../skymeasure/data/paired-validation-2026-11-27.json) contains only the reviewed summary fields. Raw phone evidence stayed on the server; only aggregates were returned for this analysis. Original Mac evidence and the private analysis manifest remain local under ignored `build/` directories. The figure generator reads the public fixture, computes percentages and checks count/difference consistency; it never reads participant exports.
 
 ```sh
 python3 -m venv build/validation-plot-venv
-build/validation-plot-venv/bin/python -m pip install -r paper/requirements.txt
+build/validation-plot-venv/bin/python -m pip install -r scripts/baseline/requirements-plot.txt
 build/validation-plot-venv/bin/python scripts/baseline/plot_comparison.py \
   --input docs/skymeasure/data/paired-validation-2026-11-27.json \
   --out docs/skymeasure/figures/paired-validation-2026-11-27
 ```
 
-Outputs: [PNG](figures/paired-validation-2026-11-27.png) for the README and [SVG](figures/paired-validation-2026-11-27.svg) for scalable reuse. This dated result is separate from the [progress paper's frozen evidence](../../paper/README.md) and does not revise its historical figures. For new runs and the matching/exclusion workflow, see the [baseline validation guide](../measurements/validation.md).
+Outputs: [PNG](../skymeasure/figures/paired-validation-2026-11-27.png) for the README and [SVG](../skymeasure/figures/paired-validation-2026-11-27.svg) for scalable reuse. This dated result is separate from the earlier manuscript draft retained at commit `c896876` and does not revise its historical figures. For new runs and the matching/exclusion workflow, see the [baseline validation guide](../measurements/validation.md).

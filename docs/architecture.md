@@ -1,6 +1,6 @@
 # Current architecture and code map
 
-Current detector: `asn-only-v1`; suite: `paper-core-v2`; trip policy: `flight-paper-core-2026-11-29`; scheduling: `collector-scheduler-2026-11-29`. The configurable implementation lives on `feature/configurable-rounds`. Historical custom-engine and early HTTP-only diagrams retain their original meanings.
+Current detector: `asn-only-v1`; suite: `paper-core-v2`; trip policy: `flight-paper-core-2026-11-30-early-hourly`; scheduling: `collector-scheduler-2026-11-30-early-pair`. The configurable implementation lives on `main`. Historical custom-engine and early HTTP-only diagrams retain their original meanings.
 
 ## One trip through the system
 

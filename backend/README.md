@@ -30,7 +30,7 @@ than object IDs, query strings, credentials, NetIDs or raw evidence.
 
 Derived failure totals exclude application cancellations/interruptions and show
 those separately. Historical `success`, errors and original JSON remain intact.
-See [delivery validation](../docs/skymeasure/upload-validation-2026-11-23.md).
+See [delivery validation](../docs/history/upload-validation-2026-11-23.md).
 
 Source deployments must include `backend/`,
 `scripts/measurements/columns.json` and the tracked public

@@ -10,7 +10,7 @@ For separate app/Mac JSON files containing the recorded hops, probes, callbacks 
 
 **Full paired update, 28 November 2026:** runs with `--phone-qualified-at` now default to the **full app measurement suite on the shared connection**. Add `--accept-mlab` to include the consented NDT7 pair. `--paired-suite light` preserves the previous light-only mode. Full paired runs are labelled `paired_full_shared_load`; concurrent traffic is part of the observed conditions. Their comparisons retain both the overlap-excluded subset and a separately labelled shared-load subset.
 
-**Paired ground results, 27 November 2026:** a three-hour macOS reference beside the phone produced 46 conservatively matched UDP rounds, with mean burst median RTTs of 286.5 ms on the phone and 206.1 ms on the Mac. ICMP/TCP destination IPs differed, so they have no eligible agreement pairs. See the [graph, complete results and limitations](../skymeasure/paired-validation-2026-11-27.md). This is an initial cross-device comparison; same-device/packet-level accuracy validation remains pending.
+**Paired ground results, 27 November 2026:** a three-hour macOS reference beside the phone produced 46 conservatively matched UDP rounds, with mean burst median RTTs of 286.5 ms on the phone and 206.1 ms on the Mac. ICMP/TCP destination IPs differed, so they have no eligible agreement pairs. See the [graph, complete results and limitations](../history/paired-validation-2026-11-27.md). This is an initial cross-device comparison; same-device/packet-level accuracy validation remains pending.
 
 **Paper-suite update, 25 November 2026:** the default harness now imports the shared paper registry and runs five trace targets, five identical-object CDN fetches and resolver discovery. Controlled pairs remain only in explicit historical test policies. See [the exact schedule and HTTP semantics](paper-suite.md).
 
@@ -288,7 +288,7 @@ Loss shows the 95% interval in brackets. All 18 ICMP and 18 UDP bursts succeeded
 
 ### Against the phone's 21 November trips
 
-The phone figures come from the saved exports of the two trips in the [21 November report](../skymeasure/collector-validation-2026-11-21.md). The public address and provider match, but **the runs are two days apart and reached different Google addresses**, so this is context rather than a comparison of accuracy.
+The phone figures come from the saved exports of the two trips in the [21 November report](../history/collector-validation-2026-11-21.md). The public address and provider match, but **the runs are two days apart and reached different Google addresses**, so this is context rather than a comparison of accuracy.
 
 | | Baseline, run 1 / run 2 | Phone, 10 min | Phone, 11.3 h overnight |
 | --- | --- | --- | --- |
@@ -331,7 +331,7 @@ The phone figures come from the saved exports of the two trips in the [21 Novemb
 | 17-minute run with local copies of the servers | Completed, with one transfer pair and one 22.0 s gap |
 | Export format | `measurements:analyze` found no errors in the segments of the local run or either live run |
 | Non-overlapping phone exports, 23 November | Reports produced; each warned that the runs did not overlap and reached different Google addresses |
-| Paired phone/macOS ground comparison, 27 November | Three-hour reference; 46 conservative UDP pairs, phone mean burst median RTT +80.4 ms above Mac. No eligible ICMP/TCP pairs because destination IPs differed. [Report and graph](../skymeasure/paired-validation-2026-11-27.md) |
+| Paired phone/macOS ground comparison, 27 November | Three-hour reference; 46 conservative UDP pairs, phone mean burst median RTT +80.4 ms above Mac. No eligible ICMP/TCP pairs because destination IPs differed. [Report and graph](../history/paired-validation-2026-11-27.md) |
 | VPN check | Correctly refused to start |
 | Two 20-minute live runs on macOS over Wi-Fi | Completed; every measurement type except M-Lab ran. The second included the router probe |
 | Linux | **Not tested.** Output parsing was checked only against sample text written for the tests |

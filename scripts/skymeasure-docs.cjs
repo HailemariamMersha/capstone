@@ -1,22 +1,24 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const repository =
-  'https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/';
+const repository = 'https://github.com/HailemariamMersha/capstone/blob/main/';
 
 // The dashboard serves measurement guides, not the whole repository. Keep
 // sibling guide links local and send source/history links to their repo files.
 function measurementLinks(markdown) {
-  return markdown.replace(/(\]\()([^\s)]+)(\))/g, (match, open, href, close) => {
-    if (/^(?:[a-z]+:|\/|#)/i.test(href)) return match;
-    const [file, fragment] = href.split('#');
-    const target = path.posix.normalize(`docs/measurements/${file}`);
-    if (target.startsWith('docs/measurements/')) return match;
-    const destination =
-      target === 'scripts/measurements/columns.json'
-        ? '/measurements/columns.json'
-        : repository + target;
-    return open + destination + (fragment ? `#${fragment}` : '') + close;
-  });
+  return markdown.replace(
+    /(\]\()([^\s)]+)(\))/g,
+    (match, open, href, close) => {
+      if (/^(?:[a-z]+:|\/|#)/i.test(href)) return match;
+      const [file, fragment] = href.split('#');
+      const target = path.posix.normalize(`docs/measurements/${file}`);
+      if (target.startsWith('docs/measurements/')) return match;
+      const destination =
+        target === 'scripts/measurements/columns.json'
+          ? '/measurements/columns.json'
+          : repository + target;
+      return open + destination + (fragment ? `#${fragment}` : '') + close;
+    },
+  );
 }
 fs.mkdirSync('dashboard/public/measurements', { recursive: true });
 fs.cpSync('docs/measurements/audits', 'dashboard/public/measurements/audits', {
@@ -49,7 +51,7 @@ fs.writeFileSync(
     .replaceAll('(combined-csv.md)', '(/measurement-guide.md)')
     .replaceAll(
       '(trip-workspace.md)',
-      '(https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/docs/skymeasure/trip-workspace.md)',
+      '(https://github.com/HailemariamMersha/capstone/blob/main/docs/skymeasure/trip-workspace.md)',
     ),
 );
 console.log(

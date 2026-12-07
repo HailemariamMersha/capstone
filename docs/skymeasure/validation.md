@@ -1,11 +1,39 @@
-# SkyMeasure implementation and validation history
+# SkyMeasure current validation index
+
+## 7 December 2026: software-submission cleanup
+
+Canonical submission branch: **`main`**, with the matching app source retained on `feature/skymeasure-participant-dashboard`. This is software review, not a final research evaluation. The manuscript is excluded from the submitted tree and retained at commit `c896876`; the ignored local manuscript copy and original measurement evidence were preserved. Dated reports moved to the [history index](../history/README.md). Older sections below retain their recorded dates and scope.
+
+| Fresh check on the cleanup tree | Result |
+| --- | --- |
+| Root and dashboard `npm ci` | Passed using pinned lockfiles; root patches and bundled reference assets regenerated |
+| Root TypeScript | Passed |
+| Root lint with `--max-warnings=0` | Zero errors and zero warnings |
+| Collector Jest suite | 51 suites, 412 tests passed |
+| Baseline suite | 75 tests passed |
+| Backend pytest | 81 passed, one optional PostgreSQL check skipped, two dependency warnings |
+| Dashboard production build | Passed |
+| Dashboard TypeScript | Passed |
+| Dashboard Playwright | 28 browser tests passed |
+| `npm run suite:check` | Passed: `paper-core-v2`, configuration 4, unchanged bundled hash `ed03793a012f14b576f72f06b881904d3d1363c03297cd91f9b3930ce2c4d22a` |
+| Generated dictionary, suite and dashboard guides | Regenerated; local file links and current-branch GitHub file targets resolve |
+| Gitleaks 8.30.1, redacted all-ref history scan | No leaks in 196 pre-cleanup commits; official binary SHA-256 verified |
+| Debug keystore | Byte-for-byte match with official React Native 0.84.1 template; file SHA-256 `221e0a3106aa4c3ccc154e0a418b55020b3f9ea6e84f92e8749cd9e2f39f5e58` |
+
+There are **596 passing automated tests** across these suites. No new APK build, physical-phone run, service deployment or flight experiment was part of this cleanup. The optional PostgreSQL policy check still needs its deliberately configured disposable test database. Tests use mocks/local fixtures; they do not establish deployed RLS, real-flight detection, unplugged endurance, iOS support or packet accuracy.
+
+The official Gitleaks binary was installed under ignored build tooling after release-checksum verification; reports remain private. The scan is not an anonymity guarantee or a dependency-security audit. The standard debug key is intentionally public and is not production signing material.
+
+**Dependency follow-up:** the clean root installation's npm advisory report lists 55 affected dependency entries (one low, 38 moderate, fourteen high and two critical). Critical entries are transitive `cross-spawn` and `shell-quote`, reachable through CLI/build tooling. This does not establish exploitability in the installed mobile app, but must not be treated as a clean dependency audit. Lockfiles and measurement-library versions were intentionally not changed here; remediation and regression validation remain separate work before public production distribution. The redacted secret scan and passing tests do not resolve these advisories.
+
+The code-only lint changes preserve behavior: stable icon renderers, an extracted pagination style, non-shadowing variable names, explicit fire-and-forget statements and narrowly explained fake-timer assertion suppressions. Measurement policy/configuration, package IDs, production services and experiment branches are unchanged.
 
 ## 30 November: two first-hour M-Lab pairs, then hourly
 
 Configuration 4 and pilot 1.4.2 add a linked same-trip early second pair, native
 dispatch guards and deferred cooldown inside the existing exclusive window.
 The Mac harness follows the same schedule; historical consent/configuration
-and pending records remain valid. See the [dated early-pair report](collector-validation-2026-11-30-early-pair.md)
+and pending records remain valid. See the [dated early-pair report](../history/collector-validation-2026-11-30-early-pair.md)
 for test results, frequency semantics and deployment/physical-test status.
 
 ## 30 November: hourly M-Lab, target evidence and protocol bundles
@@ -15,13 +43,13 @@ terminal reference, while retaining shared count/spacing and time guards.
 Observed payload and migrated/orphaned frequency history are exposed in
 diagnostics and exports. ICMP/TCP targets are separated, and read-only protocol
 ZIP exports preserve probes, hops and optional raw evidence. See the
-[dated hourly delivery report](collector-validation-2026-11-30-hourly.md) for
+[dated hourly delivery report](../history/collector-validation-2026-11-30-hourly.md) for
 automated checks, isolated API replay and the separate physical-test status.
 This supersedes the default byte/spacing policy in the earlier 1.4.0 report.
 
 ## 30 November: configurable suite and independent upload steps
 
-See [the current implementation/validation report](collector-validation-2026-11-30.md) for configuration, exclusive M-Lab windows, fixed-IP controls, resumable uploads and automated results. Physical-phone reliability, new paired measurements and the matched upload performance replay remain pending for this build. Dated successes below validate only their respective earlier versions.
+See [the current implementation/validation report](../history/collector-validation-2026-11-30.md) for configuration, exclusive M-Lab windows, fixed-IP controls, resumable uploads and automated results. Physical-phone reliability, new paired measurements and the matched upload performance replay remain pending for this build. Dated successes below validate only their respective earlier versions.
 
 ## 23 November: compressed delivery and boundary grace
 
@@ -46,14 +74,14 @@ settings; unattended locked-screen association is not established. An Android 16
 synthetic emulator check verified OS-expiration cancellation, preservation of
 fourteen pending versions and duplicate-free retry, and exposed/fixed adoption
 of a screen-owned pass by the service. See the
-[dated delivery report](upload-validation-2026-11-23.md) for faults found,
+[dated delivery report](../history/upload-validation-2026-11-23.md) for faults found,
 exact conditions, results and remaining platform checks.
 
 ## 21 November: overnight archive and fresh end-to-end ground test
 
 The participant's existing 11 h 18 min trip was closed and all 46 local segments preserved: 2,078 measurements, including five unsuccessful records. A fresh 9 min 58 s AS5384 ground trip recorded 32 successful measurements, including 90/90 ICMP replies, 180/180 UDP replies, 9/9 TCP connections, a library-reported traceroute completion, both fixed-size transfers and both M-Lab directions (130.851/103.195 Mbps). Required NetID stayed in its separate payment mapping; new configuration omitted expected duration.
 
-Wi-Fi loss paused the fresh trip, Stop worked offline, and restored connectivity initiated uploads without pressing Retry. All 225 IDs/versions reconciled; the phone showed Uploaded and acknowledged the final trip revision. Completion took about 14.25 minutes amid older backlogs and involved app reopening during read-only diagnosis, so closed-app delivery is not established. No measurement values were changed. See [the dated report](collector-validation-2026-11-21.md) for exact outcomes, power-status caveats and limitations.
+Wi-Fi loss paused the fresh trip, Stop worked offline, and restored connectivity initiated uploads without pressing Retry. All 225 IDs/versions reconciled; the phone showed Uploaded and acknowledged the final trip revision. Completion took about 14.25 minutes amid older backlogs and involved app reopening during read-only diagnosis, so closed-app delivery is not established. No measurement values were changed. See [the dated report](../history/collector-validation-2026-11-21.md) for exact outcomes, power-status caveats and limitations.
 
 ## 20 November: NetID, fixed hourly transfers and automatic foreground retries
 
@@ -71,11 +99,11 @@ At the initial local-build checkpoint, deployment, migration, phone installation
 
 The compatible API is deployed and all 435 expected records reconciled with no missing segments or record versions. A consented AS5384 / TEST Etisalat trip qualified through the normal detector and saved 64 measurements across two segments. Both uncapped M-Lab directions completed (108.98 Mbps down / 87.88 Mbps up). The screen was locked through rotation with USB connected; this is not unplugged/deep-Doze validation. One controlled upload timed out, eight UDP probes had no reply, and three busy probe deadlines were explicitly skipped.
 
-Pilot 1.2.2 adds persisted fair upload opportunities after an old backlog prevented this trip from progressing; the API also validates ground provenance once per bounded batch. Mobile TypeScript and 288 tests passed. See [the dated validation](collector-validation-2026-11-15.md) for exact collection results, final reconciliation, artifact checksum and remaining acceptance. The [current pilot policy](uncapped-pilot.md) defines the account-free UI, mandatory details, private test-ASN gates and traffic behavior.
+Pilot 1.2.2 adds persisted fair upload opportunities after an old backlog prevented this trip from progressing; the API also validates ground provenance once per bounded batch. Mobile TypeScript and 288 tests passed. See [the dated validation](../history/collector-validation-2026-11-15.md) for exact collection results, final reconciliation, artifact checksum and remaining acceptance. The [current pilot policy](uncapped-pilot.md) defines the account-free UI, mandatory details, private test-ASN gates and traffic behavior.
 
 ## 14 November: uncapped pilot 1.2.0 — historical initial deployment block
 
-At this dated checkpoint, the participant-only phone flow, required flight details, AS12 normal admission and uncapped M-Lab implementation were committed and built. Automated checks passed: 282 mobile, 47 backend, 18 browser and seven native library tests; one optional PostgreSQL check was skipped. The configured APK came from a clean source commit. Lab SSH refused port 22 before deployment; the API was healthy but did not yet support the new fields. The authorized phone retained its old pilot. No new physical experiment or live M-Lab run occurred. See [the dated validation and remaining acceptance](collector-validation-2026-11-14.md) and [pilot policy](uncapped-pilot.md).
+At this dated checkpoint, the participant-only phone flow, required flight details, AS12 normal admission and uncapped M-Lab implementation were committed and built. Automated checks passed: 282 mobile, 47 backend, 18 browser and seven native library tests; one optional PostgreSQL check was skipped. The configured APK came from a clean source commit. Lab SSH refused port 22 before deployment; the API was healthy but did not yet support the new fields. The authorized phone retained its old pilot. No new physical experiment or live M-Lab run occurred. See [the dated validation and remaining acceptance](../history/collector-validation-2026-11-14.md) and [pilot policy](uncapped-pilot.md).
 
 ## 9 November: ASN-only pilot 1.1.5 (historical)
 
@@ -90,7 +118,7 @@ All entries below are dated evidence for their own builds, not a current configu
 ## 8 November: collector reliability pilot
 
 See [scheduler policy and record meanings](collector-reliability.md) and the
-[dated physical-phone validation](collector-validation-2026-11-08.md). These
+[dated physical-phone validation](../history/collector-validation-2026-11-08.md). These
 checks distinguish automated scheduling tests, forced device idle and actual
 unplugged endurance. Older entries below describe their dated builds.
 
@@ -239,9 +267,9 @@ The dashboard images use synthetic browser-test records; the Android image shows
 
 ## 22 November 2026 — Start/upload handoff
 
-See the [dated upload validation](upload-validation-2026-11-22.md) for cancellation, adaptive retry batches, completion-query checks, phone installation and partial overnight-trip evidence.
+See the [dated upload validation](../history/upload-validation-2026-11-22.md) for cancellation, adaptive retry batches, completion-query checks, phone installation and partial overnight-trip evidence.
 
 
 ## Trip workspace and protected history reset — 2026-11-23
 
-See [the dated validation report](workspace-validation-2026-11-23.md) for deployed performance before cleanup, restore-verified archives, preserved identity/access, replay guards, browser tests and the supervisor APK. This work leaves collection methods and scheduling unchanged.
+See [the dated validation report](../history/workspace-validation-2026-11-23.md) for deployed performance before cleanup, restore-verified archives, preserved identity/access, replay guards, browser tests and the supervisor APK. This work leaves collection methods and scheduling unchanged.

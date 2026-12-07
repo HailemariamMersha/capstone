@@ -1,3 +1,5 @@
+> **Historical scope:** the earlier designs and experiments on this page are not the evaluated submission build. Use the [current suite](measurements/paper-suite.md) and [source map](architecture.md) for current behavior. Retained capability comparisons apply only where explicitly identified.
+
 # Optional network diagnostics
 
 **Historical custom-engine baseline — 2026-09-29:** That baseline defaulted to ICMP bursts and UDP traceroute through our native Linux-socket engine; HTTP is opt-in. Original ICMP headers/error fields, payloads, timestamps and TCP_INFO are preserved in export format 3. Reference tests retain bounded worker/listener callback logs. Current sessions use library adapters and format-4 CSVs without custom-only columns; see [current export scope](packet-exports.md). See [baseline methods and validation](packet-engine.md); earlier method descriptions below are historical where they differ.

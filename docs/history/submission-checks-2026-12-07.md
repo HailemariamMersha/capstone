@@ -22,4 +22,4 @@ The browser test server initially could not bind to localhost inside the sandbox
 
 Pattern scans are bounded checks, not a guarantee of anonymity or an exhaustive credential audit. The standard public debug signing key is intentionally tracked for development continuity; production signing remains separate. Sanitized aggregate JSON contains no participant IDs, flight text, addresses or raw callbacks. Original evidence was neither deleted nor rewritten. No history rewrite, default-branch change or deployment was part of this cleanup.
 
-The dated five-hour [ground comparison](skymeasure/paired-validation-2026-12-06.md) is separate from these software checks. The [progress paper](../paper/README.md) retains its 16 November evidence cutoff. These repository checks do not constitute a new Android build, phone installation or Google Play submission.
+The dated five-hour [ground comparison](paired-validation-2026-12-06.md) is separate from these software checks. The progress paper retained at commit `c896876` retains its 16 November evidence cutoff. These repository checks do not constitute a new Android build, phone installation or Google Play submission.

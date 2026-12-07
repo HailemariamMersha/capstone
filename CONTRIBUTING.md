@@ -4,15 +4,15 @@ Start with the [README](README.md), [current architecture and source map](docs/a
 
 ## 1. Get the current code
 
-`main` is an older collector. Use the configurable-round branch for the current implementation:
+`main` is the canonical software submission and development base:
 
 ```sh
-git clone --branch feature/configurable-rounds https://github.com/HailemariamMersha/capstone.git
+git clone --branch main https://github.com/HailemariamMersha/capstone.git
 cd capstone
 git switch -c your-name/short-change-description
 ```
 
-Contribute through a pull request targeting `feature/configurable-rounds`. Contributors without repository write access can fork it and use that same base branch. Do not merge the feature branch into `main`, change production settings or deploy as part of an ordinary contribution.
+Contribute through a pull request targeting `main`. Contributors without repository write access can fork it and use that same base branch. Submit changes through review; do not change production settings or deploy as part of an ordinary contribution.
 
 ## 2. Choose a local starting point
 

@@ -2,7 +2,7 @@
 
 ## Implementation and artifact
 
-Participant pilot 1.2.0 (version code 8) removes visible phone sign-in/researcher controls, requires flight/route/duration, permits AS12 through normal pilot admission with sticky ground-test provenance, and separates uncapped M-Lab payload counters from bounded allocations. See [the current policy](uncapped-pilot.md).
+Participant pilot 1.2.0 (version code 8) removes visible phone sign-in/researcher controls, requires flight/route/duration, permits AS12 through normal pilot admission with sticky ground-test provenance, and separates uncapped M-Lab payload counters from bounded allocations. See [the current policy](../skymeasure/uncapped-pilot.md).
 
 Configured ARM64 APK: `build/pilot/2026-11-14-uncapped/SkyMeasure-pilot-arm64.apk` (local ignored artifact). Source commit: `7947993b938cd048786d3c842736ab6da8704ac1`; source dirty: `False`. Size: 32,790,714 bytes; SHA-256 `1c249a671a13e8d6414992145ff54085057e083939702c20b13649371c0d0235`. The builder verified packaged public endpoints/test-ASN markers and restored the sanitized tracked config. Android release and instrumentation assembly passed. The standard development signing key is for private pilot distribution only.
 

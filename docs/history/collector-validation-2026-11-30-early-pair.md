@@ -50,7 +50,7 @@ No database migration is required. Backend deployment must precede new-pilot
 enrollment; only isolated SkyMeasure services may be changed on the shared lab
 host. M-Lab's external limits still apply, and its integration guidance
 recommends four tests daily. No platform coordination is claimed. See
-[current policy](hourly-mlab.md) and [M-Lab guidance](https://www.measurementlab.net/kb/test-rate-limits/).
+[current policy](../skymeasure/hourly-mlab.md) and [M-Lab guidance](https://www.measurementlab.net/kb/test-rate-limits/).
 
 ## Validation
 

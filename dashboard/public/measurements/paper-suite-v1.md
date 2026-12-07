@@ -15,7 +15,7 @@ Two methods are added:
 | Resolver discovery | Android LinkProperties plus OkHttp 4.12.0; HTTPS GET `https://<random32hex>.test.nextdns.io/` | Configured DNS server IPs separately from NextDNS's reported recursive resolver, status and private DNS state. `value=null`: HTTP duration is not DNS RTT. |
 | CDN comparison | OkHttp 4.12.0 EventListener on the selected Wi-Fi | Identical public object fetched from five providers; DNS/TCP/TLS/header/body/total observations, body bytes, digest and cache/edge headers. Primary value is successful total duration in ms, not Mbps. |
 
-The shared registry is [`src/measurements/paperSuite.ts`](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/src/measurements/paperSuite.ts). Android's JSON asset is generated from it during the build; the pilot builder checks that the packaged asset matches the source and that the policy is in the Hermes bundle. The baseline imports the same registry. Update it with a new suite version when changing object, target or method semantics.
+The shared registry is [`src/measurements/paperSuite.ts`](https://github.com/HailemariamMersha/capstone/blob/main/src/measurements/paperSuite.ts). Android's JSON asset is generated from it during the build; the pilot builder checks that the packaged asset matches the source and that the policy is in the Hermes bundle. The baseline imports the same registry. Update it with a new suite version when changing object, target or method semantics.
 
 ## Identical CDN object
 

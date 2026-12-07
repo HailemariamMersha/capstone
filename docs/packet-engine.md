@@ -1,3 +1,5 @@
+> **Historical scope:** the earlier designs and experiments on this page are not the evaluated submission build. Use the [current suite](measurements/paper-suite.md) and [source map](architecture.md) for current behavior. Retained capability comparisons apply only where explicitly identified.
+
 > **Branch note:** The custom-engine material below documents the preserved baseline. This branch uses available libraries instead; see [the current library comparison](library-packet-comparison.md) for implementation, missing fields, and the correction to `icmpenguin` error-field interpretation.
 
 # Android packet measurement engine

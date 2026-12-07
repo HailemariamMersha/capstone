@@ -92,7 +92,7 @@ cleared. The app reopened directly to Home and showed **No trips saved yet**.
 Only the temporary phone backup files created during this task were removed after
 the protected Mac copy was verified.
 
-See [the maintenance procedure](history-maintenance.md) for replay protection and
+See [the maintenance procedure](../skymeasure/history-maintenance.md) for replay protection and
 recovery. This reset does not erase disks on other installations. The updated app
 retires their removed records from normal history/upload while retaining local
 exportability and identity ownership.

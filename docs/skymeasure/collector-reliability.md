@@ -190,7 +190,7 @@ It changes service type/notification without restarting Headless JS, returns
 Android's accepted type for verification, and forwards OS expiration. `npm ci`
 applies it with `patch-package --error-on-fail`; incompatibility must fail setup.
 Run the executor/coordinator tests and an Android build after any library update.
-See the [dated validation report](upload-validation-2026-11-23.md) for measured
+See the [dated validation report](../history/upload-validation-2026-11-23.md) for measured
 results and platform limits; implementation intent is not endurance evidence.
 
 ## Battery configuration and validation
@@ -214,7 +214,7 @@ does not replace the per-request deadline. Download tests retain known partial
 progress without inventing throughput. Backend tests verify median exclusions
 without deleting original sample values.
 
-The [dated physical checks](collector-validation-2026-11-08.md) cover forced
+The [dated physical checks](../history/collector-validation-2026-11-08.md) cover forced
 idle and a screen-locked fifteen-minute boundary, including complete
 post-trip reconciliation. They did not reproduce actual deep sleep while USB
 was connected. A one-hour unplugged endurance test, a dedicated 600 ms

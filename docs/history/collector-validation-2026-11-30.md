@@ -43,7 +43,7 @@ Reproduce with the contributor commands, `npm run suite:check`, `npm run baselin
 
 ## Upload evidence and performance acceptance
 
-The private historical export supplied for review contains eighteen upload-request observations: median 3,079.5 ms and worst 6,191 ms. Their stage medians were 3,070 ms for trip registration, 2,705 ms for session manifests, 4,349 ms for records and 1,861 ms for completion. This is a historical baseline, not a result from the new build. It lacks per-request session IDs and Server-Timing headers, so it cannot support a measured per-chunk median or auth/database/body breakdown. The sanitized [aggregate](data/upload-baseline-2026-11-30.json) contains no original records or participant identifiers.
+The private historical export supplied for review contains eighteen upload-request observations: median 3,079.5 ms and worst 6,191 ms. Their stage medians were 3,070 ms for trip registration, 2,705 ms for session manifests, 4,349 ms for records and 1,861 ms for completion. This is a historical baseline, not a result from the new build. It lacks per-request session IDs and Server-Timing headers, so it cannot support a measured per-chunk median or auth/database/body breakdown. The sanitized [aggregate](../skymeasure/data/upload-baseline-2026-11-30.json) contains no original records or participant identifiers.
 
 `npm run uploads:report -- --input <export-or-journal.json> --out <new-directory> [--before <baseline.json>]` now reports observed stage/phase medians and worst values, unknown dispatches, and identifiable reconciled-segment totals. `uploads:size` still models payload sizes only. Neither command turns a simulated model into a measured speedup.
 

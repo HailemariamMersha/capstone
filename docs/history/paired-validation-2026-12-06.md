@@ -40,7 +40,7 @@ The Mac analyser reports 44 errors because numeric epoch timestamps in nested ro
 
 ## Evidence and reproduction
 
-[Sanitized aggregate JSON](data/paired-validation-2026-12-06.json) contains counts and input hashes, without participant identifiers, flight text, network addresses or raw callbacks. Original exports and comparison outputs remain private under ignored local directories; repository readers do not need them to build or test the software.
+[Sanitized aggregate JSON](../skymeasure/data/paired-validation-2026-12-06.json) contains counts and input hashes, without participant identifiers, flight text, network addresses or raw callbacks. Original exports and comparison outputs remain private under ignored local directories; repository readers do not need them to build or test the software.
 
 An authorized operator can reproduce a comparison with:
 

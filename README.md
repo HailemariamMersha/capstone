@@ -2,9 +2,9 @@
 
 SkyMeasure is an Android research pilot for crowdsourced in-flight network measurements on unrooted phones. The participant app uses React Native and TypeScript; an authenticated FastAPI service stores research evidence in Supabase PostgreSQL, and a Next.js dashboard lets approved researchers inspect and export it. Android ships first; iOS device and background behavior are not validated.
 
-**Review this branch:** [feature/configurable-rounds](https://github.com/HailemariamMersha/capstone/tree/feature/configurable-rounds). The repository's `main` branch contains an earlier collector. The repository is public; access to the [research dashboard](https://capstone-backend-henna.vercel.app/) still requires a researcher role.
+**Submission branch: [`main`](https://github.com/HailemariamMersha/capstone/tree/main).** It contains the current Android implementation; `feature/skymeasure-participant-dashboard` retains the corresponding app source. Experimental branches preserve earlier packet-engine work. The public repository does not grant access to the authenticated [research dashboard](https://capstone-backend-henna.vercel.app/).
 
-**Reviewing the submission?** Start with [SUBMISSION.md](SUBMISSION.md) for the reading order, reproducibility commands, latest ground results and remaining validation gaps. The paper is a frozen progress report through 16 November, not a December evaluation.
+**Reviewing the software?** Start with [SUBMISSION.md](SUBMISSION.md). The manuscript and final research results will be added later; dated ground checks remain available as historical implementation evidence.
 
 **Joining the work?** Follow [CONTRIBUTING.md](CONTRIBUTING.md) for the correct branch, local setup without cloud credentials, tests, Android builds and the contribution workflow. The [architecture/source map](docs/architecture.md) shows where each part lives.
 
@@ -47,39 +47,17 @@ Automatic trips schedule minute-level ICMP/UDP/TCP, five staggered traceroutes a
 
 The default M-Lab profile is **hourly**: windows near minutes 13 and 43, then hourly after the second pair (rounds 0, 2, 6, 10…). The second pair requires the same trip’s recorded first attempt and at least 30 minutes since its start; other starts retain a 55-minute minimum. At most sixteen pairs per rolling day apply across trips. Tests run their normal time-based phases without application byte caps. The shared installation ledger reports observed payload and preserves orphaned frequency slots; Settings → M-Lab diagnostics explains decisions. Ground tests share frequency guards. See [the current policy](docs/skymeasure/hourly-mlab.md). Other 60/20/20 MiB CDN, diagnostic and live-upload allocations remain separate.
 
-Edit [src/config/suite.json](src/config/suite.json), run `npm run suite:check`, and rebuild to change the suite. The phone, generated Android registry and Mac harness use the same source; each trip freezes its resolved configuration and SHA-256. See [all defaults and bounds](docs/skymeasure/suite-config.md), [the current measurement policy](docs/measurements/paper-suite.md), and [early-pair release validation](docs/skymeasure/collector-validation-2026-11-30-early-pair.md).
+Edit [src/config/suite.json](src/config/suite.json), run `npm run suite:check`, and rebuild to change the suite. The phone, generated Android registry and Mac harness use the same source; each trip freezes its resolved configuration and SHA-256. See [all defaults and bounds](docs/skymeasure/suite-config.md), [the current measurement policy](docs/measurements/paper-suite.md), and [early-pair release validation](docs/history/collector-validation-2026-11-30-early-pair.md).
 
 React Native Paper/Navigation provide the UI, Keychain stores tokens, background-actions runs the visible foreground task, and background-fetch offers opportunistic closed-session retries. Custom Android code selects/binds Wi-Fi and exposes library results; it is distinct from an application-owned packet engine. The historical custom engine is preserved on `experiment/custom-packet-engine`; see the [library/native comparison](docs/library-packet-comparison.md). Exact dependency versions are pinned in package manifests and the Android NDT7 source.
 
-## Latest paired ground result — 6 December 2026
+## Evaluation boundaries and retained tools
 
-The five-hour phone/Mac run completed, and all **21 phone segments and 6,639 expected record versions reconciled**. All 100 CDN fetches, 100 traceroutes and twenty resolver observations completed on each device. The phone completed five M-Lab pairs; a sixth opportunity was skipped by the rolling count guard. Individual probe loss remains distinct from measurement success.
+The evaluated Android trip path uses `icmpenguin`, TCP/UDP libraries, selected-Wi-Fi HTTP probes and the native Android NDT7 integration. The optional **SpeedChecker bridge**, non-Android **`ping-react-native` fallback**, manual **browser NDT7 reference** and **iOS scaffold** are retained but are **not part of the evaluated Android trip path**. They are not promises of iOS or vendor-test validation.
 
-| Observation | Android | Mac reference |
-| --- | ---: | ---: |
-| Primary ICMP replies | 2,897/2,900 | 2,873/2,880 |
-| UDP replies | 5,847/5,880 | 5,812/5,860 |
-| Fixed-IP ICMP replies | 199/200 | 198/200 |
-| Fixed-IP TCP median | 291.3 ms | 201.9 ms |
+Dated checks and comparisons are indexed in [validation](docs/skymeasure/validation.md) and [history](docs/history/README.md). They do not establish airborne detection accuracy or same-phone packet ground truth. The manuscript is excluded from this submission; its earlier draft is recoverable from Git commit `c896876`.
 
-The earlier final-UDP-packet loss pattern did not recur, but **79 eligible paired UDP bursts still showed a median +72.4 ms phone difference**. This is unexplained, not proof of library error or flight accuracy. Concurrent tests share the link; primary domain destinations differ. See the [methods, complete results and limitations](docs/skymeasure/paired-validation-2026-12-06.md) and [sanitized aggregate](docs/skymeasure/data/paired-validation-2026-12-06.json). Private original exports remain outside Git.
-
-## Earlier paired comparison — 27 November 2026
-
-A three-hour **macOS light-probe reference** ran alongside a roughly three-hour-fifteen-minute Android **ground test**. This is an initial comparison between devices and methods, not packet-level ground truth or flight validation.
-
-![UDP ground comparison: 46 matched rounds. Phone mean burst median RTT 286.5 ms versus Mac 206.1 ms; recorded non-response 3.48% versus 0.76%. ICMP and TCP are unavailable for agreement because destination IPs differed.](docs/skymeasure/figures/paired-validation-2026-11-27.png)
-
-| Conservative matched UDP subset | Android app | Mac reference |
-| --- | ---: | ---: |
-| Mean of 46 burst median RTTs | 286.5 ms | 206.1 ms |
-| Recorded probes without a reply | 32/920 (3.48%) | 7/920 (0.76%) |
-
-Pairs require the same destination IP/port, starts within 45 seconds and matching recorded egress context; known overlapping tests and upload pauses are excluded. The observed **+80.4 ms mean phone excess** needs investigation and does not establish a library error. **ICMP and TCP had zero eligible pairs:** the devices resolved `google.com` to different IPs, so their timings cannot establish agreement here.
-
-The full phone trip reconciled **14/14 segments and 4,209/4,209 expected record versions**, finishing uploads **25.6 minutes after Stop**. The new suite adds a separately labelled identical-IP ICMP/TCP control. Primary google.com series remain unchanged. UDP callback-versus-network timing and physical background validation remain research tasks; this historical run is not evidence that the new changes passed those checks. See the [dated report, methods and limitations](docs/skymeasure/paired-validation-2026-11-27.md), [sanitized aggregate data](docs/skymeasure/data/paired-validation-2026-11-27.json) and [reproducible plotting command](docs/skymeasure/paired-validation-2026-11-27.md#reproduce-the-figure).
-
-Research exports include a [protocol ZIP bundle](docs/measurements/protocol-bundles.md), with target-separated ICMP/TCP JSONL, all nested probes/hops, ledger/window evidence and file hashes. Optional raw sidecars retain library callbacks. Existing JSON and CSV exports remain available.
+Research exports include a [protocol ZIP bundle](docs/measurements/protocol-bundles.md), with target-separated ICMP/TCP JSONL, nested probes/hops, ledger/window evidence and file hashes. Optional raw sidecars retain callbacks; JSON and CSV exports remain available.
 
 ## Run and review
 
@@ -143,20 +121,10 @@ To share individual test evidence with a supervisor, use `npm run baseline:packa
 | `__tests__/`, `backend/tests/` | Collector, privacy, ownership, upload and analysis tests |
 | `deploy/` | Deployment templates and isolated lab-service tooling |
 | `docs/` | [Reading map](docs/README.md), current policies and dated experiment evidence |
-| `paper/` | [Progress report sources](paper/README.md), sanitized plotting data and figures; frozen evidence through 16 November 2026 |
+| `docs/history/` | Dated validation records and links to retained sanitized aggregate evidence |
 
 Automated checks and dated physical ground tests support implementation behavior. They do not establish airborne detection accuracy, captive-Wi-Fi routing for every protocol, unplugged endurance across manufacturers, or iOS support. Public recruitment still requires protected enrollment, approved study text and completed identity-deletion operations. See [validation](docs/skymeasure/validation.md) and dated [experiment records](docs/experiments/).
 
 Private runtime configuration, raw participant datasets, generated APKs and local presentation outputs stay outside source control. See [SECURITY.md](SECURITY.md) before sharing logs or evidence. Historical documents preserve prior policies and custom-engine experiments; the current policy and dependency manifests take precedence for new builds.
 
-### Historical pilot 1.2.6 (23 November 2026)
-
-Pilot 1.2.6 requires NYU NetID and flight/route details, omits expected duration, and uses hourly controlled transfers after the first pair at five minutes. NetIDs live in a separate administrator-only payment mapping, excluded from research measurement exports. AS5384 (TEST Etisalat) is the sole pilot test ASN; the six satellite providers remain unchanged and AS12 no longer qualifies. Uploads retry automatically, including while the app stays open, and the manual Retry button remains. Start safely interrupts an upload without waiting for the backlog; timed-out record batches are retried with a smaller persisted batch limit. See [upgrade and payment access](docs/skymeasure/uncapped-pilot.md) before installing the new APK; deploy the additive backend migration first.
-
-The researcher workspace now uses compact trip lists, whole-trip timelines, separate network/collector-health views and paginated evidence. See [the workspace guide](docs/skymeasure/trip-workspace.md) and [protected history maintenance](docs/skymeasure/history-maintenance.md). The staging reset preserves identities and researcher access; it does not change measurement scheduling or introduce a new upload policy.
-
-Pilot 1.2.6 adds gzip/200-record synchronization, durable manifest receipts, a post-Stop foreground upload phase, ten-second probe grace at segment boundaries and separate interruption counts. New controlled downloads use 500,000 bytes with a 45-second ceiling; historical configurations remain unchanged. See the [delivery policy and validation](docs/skymeasure/upload-validation-2026-11-23.md) for tested behavior and remaining device checks.
-
-### Historical pilot 1.3.0 (25 November 2026)
-
-That build uses `paper-core-v1`: fixed-IP and domain traceroutes, DNS resolver discovery, identical-object CDN phase timing and existing minute probes/M-Lab. Controlled transfer pairs are disabled. Target scheduling, reservations and order persist across upload segments. Existing users review updated third-party disclosure; historical consent/manifests remain uploadable. Backend changes are additive JSON fields, with no new tables. See [the suite guide](docs/measurements/paper-suite.md) and [validation status](docs/skymeasure/paper-suite-validation-2026-11-25.md).
+See [the history index](docs/history/README.md) for superseded pilot behavior. The manuscript and final research evaluation are deferred.

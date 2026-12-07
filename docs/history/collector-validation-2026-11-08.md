@@ -156,5 +156,5 @@ and reboot checks for this collector version, other OEM devices and real flights
 Do not apply traffic shaping to the shared lab host. Existing older lifecycle
 tests do not establish this build's endurance.
 
-See [collector-reliability.md](collector-reliability.md) for policies, formulas,
+See [collector-reliability.md](../skymeasure/collector-reliability.md) for policies, formulas,
 clock domains, buffered control evidence and missing-value interpretation.
