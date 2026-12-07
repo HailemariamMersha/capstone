@@ -30,7 +30,7 @@ The input is **Export JSON** from the phone, or the `session.json` in its CSV bu
 | `sanity-checks.json` | Machine-readable audit | Each finding's severity, code and source JSON pointer |
 | `column-dictionary.md` | Complete data dictionary | Meaning, datatype, units, source, formula and blank semantics |
 
-The same dictionary is [available in the repository](columns.md). Edit its [machine-readable source](../../scripts/measurements/columns.json) and run `npm run measurements:docs` to regenerate documentation. The tool exits 0 when checks find no errors, 2 when analysis files were written but data errors were found, and 1 for invalid input/usage or output conflicts. Warnings and unavailable checks are not failed experiments.
+The same dictionary is [available in the repository](columns.md). Edit its [machine-readable source](/measurements/columns.json) and run `npm run measurements:docs` to regenerate documentation. The tool exits 0 when checks find no errors, 2 when analysis files were written but data errors were found, and 1 for invalid input/usage or output conflicts. Warnings and unavailable checks are not failed experiments.
 
 ## Understand rows before comparing columns
 
@@ -63,7 +63,7 @@ flowchart LR
 
 For loaded tests, `httpLatencyMs` in `http.csv` is the median of during-transfer samples. `transferDurationMs` is the embedded transfer's duration, not the outer loaded-test duration, which can include baseline work and preparation. HTTP throughput is `8 × transferredBytes / (durationMs × 1000)` in decimal Mbit/s. **50 MiB = 52,428,800 bytes**, not 50,000,000 bytes. Byte counts exclude some or all protocol overhead; they are not carrier billing totals.
 
-The existing `successiveDifferenceMs` is mean absolute RTT difference over adjacent successful sequence values. Failed samples break adjacency. It is not one-way jitter, RFC 3550 interarrival jitter, or a standard deviation. Median/p95 use finite, nonnegative samples; p95 uses nearest rank. See the exact [statistics implementation](../../src/measurements/statistics.ts).
+The existing `successiveDifferenceMs` is mean absolute RTT difference over adjacent successful sequence values. Failed samples break adjacency. It is not one-way jitter, RFC 3550 interarrival jitter, or a standard deviation. Median/p95 use finite, nonnegative samples; p95 uses nearest rank. See the exact [statistics implementation](https://github.com/HailemariamMersha/capstone/blob/feature/configurable-rounds/src/measurements/statistics.ts).
 
 Wall-clock timestamps describe scheduled/start/observation time depending on the field. Monotonic timestamps describe elapsed-time measurement within one device clock domain. Kernel realtime receive timestamps belong to another domain. Never subtract realtime receive nanoseconds from monotonic send nanoseconds. Nanosecond strings must remain text, including in spreadsheets; timestamp precision alone does not establish timing accuracy.
 
