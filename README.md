@@ -4,6 +4,8 @@ SkyMeasure is an Android research pilot for crowdsourced in-flight network measu
 
 **Review this branch:** [feature/configurable-rounds](https://github.com/HailemariamMersha/capstone/tree/feature/configurable-rounds). The repository's `main` branch contains an earlier collector. The repository is public; access to the [research dashboard](https://capstone-backend-henna.vercel.app/) still requires a researcher role.
 
+**Reviewing the submission?** Start with [SUBMISSION.md](SUBMISSION.md) for the reading order, reproducibility commands, latest ground results and remaining validation gaps. The paper is a frozen progress report through 16 November, not a December evaluation.
+
 **Joining the work?** Follow [CONTRIBUTING.md](CONTRIBUTING.md) for the correct branch, local setup without cloud credentials, tests, Android builds and the contribution workflow. The [architecture/source map](docs/architecture.md) shows where each part lives.
 
 ## Participant and researcher flow
@@ -25,7 +27,7 @@ flowchart LR
   P -->|consented configured NDT7 windows| M[M-Lab public measurement platform]
 ```
 
-The API and UDP service run in isolated services on a shared lab server. Its deployed region label remains `lab-location-unconfirmed`. [GeoIP and routing observations](docs/skymeasure/lab-migration.md#location-update--23-november-2026) suggest the Ashburn/Washington area, but the facility is not confirmed; `ashburn-va-us` remains a proposed label. The DigitalOcean host is retained for rollback.
+The API and UDP service run in isolated services on a shared lab server. Its probe region is `us-ashburn`, based on the supplied IPinfo lookup for Ashburn, Virginia, US (AS54641 InMotion Hosting). This is IP-geolocation evidence, not a verified facility address. See the [location record](docs/skymeasure/lab-migration.md#location-update--7-december-2026). Historical measurements retain their original labels. The DigitalOcean host is retained for rollback.
 
 ## Measurements and implementation
 
@@ -49,7 +51,20 @@ Edit [src/config/suite.json](src/config/suite.json), run `npm run suite:check`, 
 
 React Native Paper/Navigation provide the UI, Keychain stores tokens, background-actions runs the visible foreground task, and background-fetch offers opportunistic closed-session retries. Custom Android code selects/binds Wi-Fi and exposes library results; it is distinct from an application-owned packet engine. The historical custom engine is preserved on `experiment/custom-packet-engine`; see the [library/native comparison](docs/library-packet-comparison.md). Exact dependency versions are pinned in package manifests and the Android NDT7 source.
 
-## Phone versus terminal comparison — 27 November 2026
+## Latest paired ground result — 6 December 2026
+
+The five-hour phone/Mac run completed, and all **21 phone segments and 6,639 expected record versions reconciled**. All 100 CDN fetches, 100 traceroutes and twenty resolver observations completed on each device. The phone completed five M-Lab pairs; a sixth opportunity was skipped by the rolling count guard. Individual probe loss remains distinct from measurement success.
+
+| Observation | Android | Mac reference |
+| --- | ---: | ---: |
+| Primary ICMP replies | 2,897/2,900 | 2,873/2,880 |
+| UDP replies | 5,847/5,880 | 5,812/5,860 |
+| Fixed-IP ICMP replies | 199/200 | 198/200 |
+| Fixed-IP TCP median | 291.3 ms | 201.9 ms |
+
+The earlier final-UDP-packet loss pattern did not recur, but **79 eligible paired UDP bursts still showed a median +72.4 ms phone difference**. This is unexplained, not proof of library error or flight accuracy. Concurrent tests share the link; primary domain destinations differ. See the [methods, complete results and limitations](docs/skymeasure/paired-validation-2026-12-06.md) and [sanitized aggregate](docs/skymeasure/data/paired-validation-2026-12-06.json). Private original exports remain outside Git.
+
+## Earlier paired comparison — 27 November 2026
 
 A three-hour **macOS light-probe reference** ran alongside a roughly three-hour-fifteen-minute Android **ground test**. This is an initial comparison between devices and methods, not packet-level ground truth or flight validation.
 

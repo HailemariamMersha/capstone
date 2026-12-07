@@ -1,0 +1,252 @@
+{
+  "schema": "skymeasure-paired-summary-1",
+  "date": "2026-12-06",
+  "scope": "five-hour paired ground test; simultaneous shared-link traffic; not flight or same-device accuracy validation",
+  "configuration": {
+    "suiteVersion": "paper-core-v2",
+    "configVersion": 4,
+    "configHash": "e9a9edda91fb3eb89e6bb2f55a979da0a31f146ccefae004c7fa2a4ec8212ca4"
+  },
+  "sourceHashes": {
+    "phoneExportSha256": "d9635b450e4d872b25512d2ed500caccd3699fb298707a9b61191e9c2b62db3c",
+    "macManifestSha256": "111fc66bc50048e1257a4cd5a41e499bbd8dbca204daf4a8bda08a32d026314c"
+  },
+  "phoneDelivery": {
+    "segmentCount": 21,
+    "completeSegments": 21,
+    "receivedRecords": 6639,
+    "expectedRegisteredRecords": 6639,
+    "measurements": 1145,
+    "failures": 0,
+    "interruptions": 0,
+    "uploadComplete": true
+  },
+  "phoneProtocols": [
+    {
+      "type": "cdn_fetch",
+      "targetRole": null,
+      "opportunities": 100,
+      "attempts": 100,
+      "skipped": 0,
+      "successful": 100,
+      "failed": 0,
+      "interrupted": 0,
+      "timeouts": 0,
+      "capped": 0,
+      "incompleteBursts": 0,
+      "reached": 0,
+      "sampleCount": 0,
+      "replies": 0,
+      "medianMs": null,
+      "timingExcluded": 0
+    },
+    {
+      "type": "dns_resolver",
+      "targetRole": null,
+      "opportunities": 20,
+      "attempts": 20,
+      "skipped": 0,
+      "successful": 20,
+      "failed": 0,
+      "interrupted": 0,
+      "timeouts": 0,
+      "capped": 0,
+      "incompleteBursts": 0,
+      "reached": 0,
+      "sampleCount": 0,
+      "replies": 0,
+      "medianMs": null,
+      "timingExcluded": 0
+    },
+    {
+      "type": "icmp_burst",
+      "targetRole": "fixed_control",
+      "opportunities": 20,
+      "attempts": 20,
+      "skipped": 0,
+      "successful": 20,
+      "failed": 0,
+      "interrupted": 0,
+      "timeouts": 0,
+      "capped": 0,
+      "incompleteBursts": 0,
+      "reached": 0,
+      "sampleCount": 200,
+      "replies": 199,
+      "medianMs": 274.213,
+      "timingExcluded": 0
+    },
+    {
+      "type": "icmp_burst",
+      "targetRole": "primary",
+      "opportunities": 290,
+      "attempts": 290,
+      "skipped": 0,
+      "successful": 290,
+      "failed": 0,
+      "interrupted": 0,
+      "timeouts": 0,
+      "capped": 0,
+      "incompleteBursts": 0,
+      "reached": 0,
+      "sampleCount": 2900,
+      "replies": 2897,
+      "medianMs": 24.481,
+      "timingExcluded": 0
+    },
+    {
+      "type": "ndt7_download",
+      "targetRole": null,
+      "opportunities": 6,
+      "attempts": 5,
+      "skipped": 1,
+      "successful": 5,
+      "failed": 0,
+      "interrupted": 0,
+      "timeouts": 0,
+      "capped": 0,
+      "incompleteBursts": 0,
+      "reached": 0,
+      "sampleCount": 0,
+      "replies": 0,
+      "medianMs": null,
+      "timingExcluded": 0
+    },
+    {
+      "type": "ndt7_upload",
+      "targetRole": null,
+      "opportunities": 6,
+      "attempts": 5,
+      "skipped": 1,
+      "successful": 5,
+      "failed": 0,
+      "interrupted": 0,
+      "timeouts": 0,
+      "capped": 0,
+      "incompleteBursts": 0,
+      "reached": 0,
+      "sampleCount": 0,
+      "replies": 0,
+      "medianMs": null,
+      "timingExcluded": 0
+    },
+    {
+      "type": "tcp_connect",
+      "targetRole": "fixed_control",
+      "opportunities": 20,
+      "attempts": 20,
+      "skipped": 0,
+      "successful": 20,
+      "failed": 0,
+      "interrupted": 0,
+      "timeouts": 0,
+      "capped": 0,
+      "incompleteBursts": 0,
+      "reached": 0,
+      "sampleCount": 20,
+      "replies": 20,
+      "medianMs": 291.257422924042,
+      "timingExcluded": 0
+    },
+    {
+      "type": "tcp_connect",
+      "targetRole": "primary",
+      "opportunities": 289,
+      "attempts": 289,
+      "skipped": 0,
+      "successful": 289,
+      "failed": 0,
+      "interrupted": 0,
+      "timeouts": 0,
+      "capped": 0,
+      "incompleteBursts": 0,
+      "reached": 0,
+      "sampleCount": 289,
+      "replies": 289,
+      "medianMs": 33.0396158695221,
+      "timingExcluded": 0
+    },
+    {
+      "type": "traceroute",
+      "targetRole": null,
+      "opportunities": 100,
+      "attempts": 100,
+      "skipped": 0,
+      "successful": 100,
+      "failed": 0,
+      "interrupted": 0,
+      "timeouts": 0,
+      "capped": 0,
+      "incompleteBursts": 0,
+      "reached": 100,
+      "sampleCount": 3412,
+      "replies": 3182,
+      "medianMs": null,
+      "timingExcluded": 0
+    },
+    {
+      "type": "udp_echo",
+      "targetRole": null,
+      "opportunities": 294,
+      "attempts": 294,
+      "skipped": 0,
+      "successful": 294,
+      "failed": 0,
+      "interrupted": 0,
+      "timeouts": 0,
+      "capped": 0,
+      "incompleteBursts": 0,
+      "reached": 0,
+      "sampleCount": 5880,
+      "replies": 5847,
+      "medianMs": 276.01530790329,
+      "timingExcluded": 0
+    }
+  ],
+  "udpAgreement": {
+    "pairs": 79,
+    "medianPhoneMinusMacMs": 72.4
+  },
+  "lastUdpProbe": {
+    "phone": {
+      "n": 294,
+      "replies": 290,
+      "timeouts": 4,
+      "medianMs": 275.577999830246,
+      "over1sec": 0
+    },
+    "mac": {
+      "n": 293,
+      "replies": 289,
+      "timeouts": 4,
+      "medianMs": 206.61920901329722,
+      "over1sec": 1
+    }
+  },
+  "scheduling": {
+    "phone": {
+      "over5s": 38,
+      "byType": {
+        "tcp_connect": 19,
+        "icmp_burst": 14,
+        "ndt7_upload": 5
+      },
+      "maxMs": 14000
+    },
+    "mac": {
+      "over5s": 13,
+      "byType": {
+        "icmp_burst": 11,
+        "tcp_connect": 2
+      },
+      "maxMs": 7291
+    }
+  },
+  "mlabObservedClientBytes": 716226560,
+  "limitations": [
+    "Primary domain destinations differ; do not interpret their median differences as endpoint-matched agreement.",
+    "M-Lab and other concurrent traffic share the link; speed results are not independent capacity references.",
+    "The phone skipped its sixth M-Lab opportunity due to the installation-wide rolling count guard.",
+    "No real-flight, iOS or independent same-phone packet accuracy validation."
+  ]
+}

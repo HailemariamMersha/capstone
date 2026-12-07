@@ -2,6 +2,8 @@
 
 This is a submission-formatted **progress research report**, with a frozen evidence cutoff of **16 November 2026**. It reports ground experiments, not an airborne campaign. Hailemariam Mersha is the sole listed author; no advisor/coauthor or venue acceptance is invented.
 
+> **Submission scope:** this frozen paper does not describe all later implementation changes. For the current software submission and December validation, use [the reviewer guide](../SUBMISSION.md) and [latest paired ground result](../docs/skymeasure/paired-validation-2026-12-06.md). Revise the cohort, figures and prose together before presenting this paper as a final evaluation of the latest app.
+
 ## Open or compile
 
 The delivered PDF is `../output/pdf/skymeasure-progress.pdf`. The ZIP delivery contains this directory and can be uploaded to Overleaf: select **main.tex** as the main document and use **pdfLaTeX** (the standard IEEEtran class is used without claiming submission to IEEE). Tectonic is an alternative local compiler:
@@ -49,4 +51,4 @@ The extraction command has frozen-cohort assertions. A later study must delibera
 
 The accompanying `review.json` records the final standard TeXcount totals, data checks, PDF build and visual review. The main prose is over 3,000 words; abstract, appendices, headings and captions bring the recognized document count below 4,000, excluding bibliography and table cells. The attached course requirements specify a 3,000–4,000-word report and no named template. Figure/table labels and all thirteen bibliography entries are cross-referenced.
 
-The document is ready to review/submit as a report of **current progress**. Its future validation section is not a completed accuracy evaluation, and the paper does not claim commercial-flight detection accuracy, complete overnight coverage, iOS validation or public-recruitment readiness.
+The document is ready to review as a report of **progress through its stated 16 November cutoff**. Its future validation section is not a completed accuracy evaluation, and the paper does not claim commercial-flight detection accuracy, complete overnight coverage, iOS validation or public-recruitment readiness.
